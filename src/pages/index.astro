@@ -105,7 +105,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <svg class="map" viewBox="-300 -195 610 375" aria-hidden="true">
       <path class="all" d={path(0, LENGTH)} />
       {[0, 1, 2].map((i) => <path class={`done d${i}`} pathLength="1" d={path(cuts[i], cuts[i + 1])} />)}
-      <circle class="dot" r="13" />
+      <circle class="dot" r="13" cx={POINTS[0].x} cy={POINTS[0].z} />
     </svg>
     <script>import '../scene/main';</script>
   </body>

@@ -54,11 +54,11 @@ html:not(.three) #scene, html:not(.three) .map, html:not(.three) .cue { display:
 html:not(.three) .sound, html:not(.three) .start-lights { display: none; }
 
 /* the start lights: loading progress */
-.start-lights { position: fixed; z-index: 11; top: 0; left: 50%; display: flex; gap: clamp(5px, .7vw, 10px); padding: 0 clamp(8px, 1vw, 14px) clamp(8px, 1vw, 14px); background: #0b0c0e; border-radius: 0 0 10px 10px; transform: translateX(-50%); }
-.nav nav > a { transition: background-size .25s, opacity .4s; } .three:not(.ready) .nav nav > a { opacity: 0; }
+.start-lights { position: fixed; z-index: 11; top: 92px; left: 72%; display: flex; gap: clamp(5px, .7vw, 10px); padding: 8px clamp(8px, 1vw, 14px) clamp(8px, 1vw, 14px); background: #0b0c0e; border-radius: 10px; transform: translateX(-50%); }
+.nav nav > a { transition: background-size .25s, opacity .4s; } .three:not(.ready, .deep) .first .hold { position: fixed; inset: 0; } /* scrolling early mustn't take the words away: nothing could replace them yet */
 .start-lights span { display: block; padding: clamp(10px, 1.300vw, 18px) clamp(5px, .7vw, 10px) clamp(7px, .9vw, 12px); background: #191b1f; }
 .start-lights i { display: block; width: clamp(38px, 4.600vw, 64px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #3b2220, #1c0d0c 62%); box-shadow: inset 0 0 0 3px #050506; } .start-lights i.on { background: radial-gradient(circle at 42% 36%, #ff8a70, #ff2410 42%, #c80f00); box-shadow: 0 0 34px 6px #ff2a1299, inset 0 0 0 2px #7a0a00; }
-.start-lights.out { transform: translate(-50%, -115%); opacity: 0; visibility: hidden; transition: transform .6s var(--ease-in-out) .75s, opacity .2s .75s, visibility 0s 1.35s; } .start-lights.again { top: 92px; left: 72%; padding-top: 8px; border-radius: 10px; transition: opacity .2s, transform .35s var(--ease-out); } .start-lights.again.out { transform: translate(-50%, -30px); transition: opacity .3s .6s, transform .3s var(--ease-out) .6s, visibility 0s .9s; } .start-lights.out i { background: radial-gradient(circle at 36% 30%, #3b2220, #1c0d0c 62%); box-shadow: inset 0 0 0 3px #050506; }
+.start-lights.out { transform: translate(-50%, -115%); opacity: 0; visibility: hidden; transition: transform .6s var(--ease-in-out) .75s, opacity .2s .75s, visibility 0s 1.35s; } .start-lights.again { transition: opacity .2s, transform .35s var(--ease-out); } .start-lights.again.out { transform: translate(-50%, -30px); transition: opacity .3s .6s, transform .3s var(--ease-out) .6s, visibility 0s .9s; } .start-lights.out i { background: radial-gradient(circle at 36% 30%, #3b2220, #1c0d0c 62%); box-shadow: inset 0 0 0 3px #050506; }
 .me { font-size: 1.12rem; white-space: nowrap; }
 .on-paper .nav { color: var(--ink); } .on-paper .nav .resume { background: var(--ink); color: #fff; }
 
@@ -121,9 +121,9 @@ html:not(.three) .cards { display: none; }
   :root { --leg: 130vh; }
   .hold { align-items: flex-end; padding-bottom: 34px; } .words { width: 100%; }
   .words p { margin-top: .7em; line-height: 1.42; }
-  .three body::before { background: linear-gradient(#16200e00 26%, #16200ed9 57%); } 
+  .three body::before { background: linear-gradient(#16200e00 calc(var(--top, 45vh) - 60px), #16200ed9 calc(var(--top, 45vh) + 70px)); } /* --top: where the words begin */
   .card { right: 0; bottom: 0; max-width: none; padding-bottom: max(.6em, env(safe-area-inset-bottom)); } .card p { font-size: 10.500vw; }
-  .start-lights { top: 100px; border-radius: 10px; padding-top: 8px; } .start-lights.again { top: 100px; left: 50%; } .three body::after { height: 170px; background: linear-gradient(#0d1608b8, #0d1608b0 52%, #0d160838 80%, #0d160800); } .words .links { gap: 8px; } .words .links :is(a, button) { padding-inline: 12px; }
+  .start-lights { top: 100px; left: 50%; } .three body::after { height: 128px; background: linear-gradient(#0d1608b8, #0d1608a8 60%, #0d160838 84%, #0d160800); } .words .links { gap: 8px; } .words .links :is(a, button) { padding-inline: 12px; }
   .map { right: var(--edge); bottom: auto; top: 116px; width: 84px; opacity: calc(1 - var(--k, 1) * 1.6); } .nav { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 12px; } .nav nav { display: contents; } .me { grid-column: 1 / 3; } .tools { grid-area: 1 / 3 / 2 / 5; justify-self: end; gap: 6px; } .nav nav a { font-size: .95rem; width: max-content; }
   .pallow-title span { display: inline; } .pallow-title { font-size: clamp(1.7rem, 8vw, 3.4rem); }
   #pallow-room { --s: min(88vw, max(230px, (100vh - 452px) * 1.2)); } .pallow-words { top: 112px; transform: none; width: calc(100% - 2 * var(--edge)); } .pallow-words p:not(.pallow-title) { margin-top: .7em; } .pallow-words .stack { font-size: .86em; }
@@ -134,7 +134,7 @@ html:not(.three) .cards { display: none; }
 /* phones on their side */
 @media (max-height: 520px) and (min-aspect-ratio: 95/100) {
   :root { font-size: .84rem; } .hold { padding: 58px var(--edge) 14px; } .words { width: 46vw; } h1 { font-size: 15vh; } h2, h2.long { font-size: 9.5vh; } .words p { margin-top: .6em; line-height: 1.36; } .words .sector { margin: 0 0 .5em; } .nav { padding-block: 8px; }
-  .words .links :is(a, button), .cue button { padding: 7px 13px; } .links { gap: 8px; } .card p { font-size: 9vh; } .start-lights.again { top: 60px; }
+  .words .links :is(a, button), .cue button { padding: 7px 13px; } .links { gap: 8px; } .card p { font-size: 9vh; } .start-lights { top: 60px; }
   .pallow-words { top: 56px; transform: none; width: 48vw; } .pallow-logo { height: 24px; } .pallow-title { font-size: 8.4vh; } .pallow-words p:not(.pallow-title) { margin-top: .6em; line-height: 1.36; } .pallow-words .links a { padding: 7px 16px; } #pallow-room { --s: min(42vw, 84vh); }
 }
 @media (max-height: 380px) and (min-aspect-ratio: 95/100) { :root { font-size: .78rem; } .hold { padding-block: 50px 8px; } h2, h2.long { font-size: 8.6vh; } .words p, .pallow-words p:not(.pallow-title) { margin-top: .4em; line-height: 1.3; } .pallow-words { top: 48px; } .words .links, .pallow-words .links { margin-top: .7em; } .words .links :is(a, button), .pallow-words .links a { padding-block: 5px; } }

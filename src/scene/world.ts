@@ -131,7 +131,7 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
   const stand = (length: number) => {
     const g: THREE.BufferGeometry[] = [], rows = 11;
     for (let r = 0; r < rows; r++) g.push(box(length, 0.6 + r * 0.62, 1.05, 0, 0, -r * 1.05, 0, 0.04));
-    const o = new THREE.Group(); o.add(solid(g, concrete), solid([box(length + 1, 0.35, 14, 0, 11.4, -6), box(length + 1, 9.2, 0.4, 0, 0, -12.2)], std(0xf1ede3, 0.6)), solid([...Array.from({ length: Math.ceil(length / 9) + 1 }, (_, k) => rod([-length / 2 + k * (length / Math.ceil(length / 9)), 0, -11.8], [-length / 2 + k * (length / Math.ceil(length / 9)), 11.4, -11.8], 0.18)), box(length + 1, 1, 0.3, 0, 10.6, 1)], bright));
+    const o = new THREE.Group(); o.add(solid(g, concrete), solid([box(length + 1, 0.35, 14, 0, 11.4, -6), box(length + 1, 9.2, 0.4, 0, 0, -12.2)], live(new THREE.MeshStandardMaterial({ color: 0xf1ede3, roughness: 0.6 }), { colour: 'diffuseColor.rgb *= 1. - .55 * uNight;' })), solid([...Array.from({ length: Math.ceil(length / 9) + 1 }, (_, k) => rod([-length / 2 + k * (length / Math.ceil(length / 9)), 0, -11.8], [-length / 2 + k * (length / Math.ceil(length / 9)), 11.4, -11.8], 0.18)), box(length + 1, 1, 0.3, 0, 10.6, 1)], bright));
     // folding seats, stairs between the blocks, and the frame and cladding you see from behind
     const chairs: THREE.BufferGeometry[] = [], frame: THREE.BufferGeometry[] = [], bays = Math.ceil(length / 6.5);
     for (let r = 0; r < rows; r++) chairs.push(box(length - 0.4, 0.42, 0.07, 0, 0.92 + r * 0.62, -r * 1.05 - 0.34), box(length - 0.4, 0.07, 0.36, 0, 0.9 + r * 0.62, -r * 1.05 - 0.16));

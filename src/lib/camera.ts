@@ -42,7 +42,7 @@ export function rest(i: number, wide: boolean): Shot {
 }
 
 export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Shot {
-  const a = chase(s, wide, speed), b = rest(stop, wide), shot: Shot = { eye: new Vector3(), look: new Vector3(), fov: mix(a.fov, b.fov, k), side: b.side * k };
+  const a = chase(s, wide, speed), b = rest(stop, wide), shot: Shot = { eye: new Vector3(), look: new Vector3(), fov: mix(a.fov, b.fov, k) - (wide || stop === PALLOW ? 0 : Math.sin(k * Math.PI) * 13) /* a tall screen would be half gravel */, side: b.side * k };
   if (stop === PALLOW && out) { // straight back until the whole board is in the picture, and only then round to the car
     const u = 1 - k, back = b.eye.clone().addScaledVector(SITES[PALLOW - 1].view, -26).addScaledVector(up, 3); shot.eye.copy(b.eye).multiplyScalar((1 - u) ** 2).addScaledVector(back, 2 * u * (1 - u)).addScaledVector(a.eye, u * u);
     shot.eye.y = Math.max(shot.eye.y, height(shot.eye.x, shot.eye.z) + 2.5); shot.look.lerpVectors(b.look, a.look, smooth((u - 0.4) / 0.5)); return shot;
@@ -63,5 +63,12 @@ export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Sho
   return shot;
 }
 
+/** On tall screens the picture sits between the menu and the words, however many there are, and moves there as they appear. `top`: where the words begin, as a share of the height. */
+export const settle = (k: number) => smooth((k - 0.45) / 0.55);
+export const lift = (stop: number, k: number, top: number, menu: number) => mix(-0.1, stop === PALLOW ? -0.1 : stop === 0 || stop === PLACES.length - 1 ? 0.14 : Math.max(0.05, Math.min(0.27, 0.47 - (menu + top) / 2)), settle(k));
+
+/** Long words leave a low strip for the picture: stand back until the building fits in it. */
+export const room = (stop: number, k: number, top: number, menu: number) => mix(1, stop === PALLOW || stop === 0 || stop === PLACES.length - 1 ? 1 : Math.max(1, Math.min(1.35, 0.3 / (top - menu))), settle(k));
+
 /** Squarer windows get a wider lens at the stops, so the miniature isn't cut off at the side. */
-export const lens = ({ fov, side }: Shot, aspect: number) => { const narrow = aspect > 0.95 && aspect < 1.5 ? mix(1, 1.5 / aspect, Math.abs(side)) : 1; return (Math.atan(Math.tan((fov * Math.PI) / 360) * narrow) * 360) / Math.PI; };
+export const lens = ({ fov, side }: Shot, aspect: number, back = 1) => { const narrow = aspect > 0.95 && aspect < 1.5 ? mix(1, 1.5 / aspect, Math.abs(side)) : 1; return (Math.atan(Math.tan((fov * Math.PI) / 360) * narrow * back) * 360) / Math.PI; };

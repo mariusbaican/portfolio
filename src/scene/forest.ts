@@ -37,7 +37,7 @@ export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, su
       vec3 c = mix( a.rgb * a.a, b.rgb * b.a, m ) / max( cover, .01 ); c *= c;
       vec3 n = mix( texture2D( uNor, vCell.xy + vUv / 8. ).xyz, texture2D( uNor, vCell.zw + vUv / 8. ).xyz, m ) * 2. - 1.; n = normalize( vec3( n.x, n.z, -n.y ) ); n = vec3( vTurn.x * n.x + vTurn.y * n.z, n.y, -vTurn.y * n.x + vTurn.x * n.z );
       vec3 eye = normalize( cameraPosition - vP ); float sunny = cloud( vP.xz ), away = smoothstep( 70., 320., distance( cameraPosition, vP ) ), against = away * smoothstep( -.1, .6, dot( -eye, uSun ) ), through = pow( max( dot( -eye, uSun ), 0. ), 3. );
-      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( mix( max( dot( n, uSun ) * .8 + .2, 0. ), .1 + .22 * smoothstep( .3, .9, vUv.y ), against ) + through * .55 * ( 1. - .85 * away ) ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .055, .07, .13 ) * ( 1. + n.y * .5 ), uNight );
+      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( mix( max( dot( n, uSun ) * .8 + .2, 0. ), .1 + .22 * smoothstep( .3, .9, vUv.y ), against ) + through * .55 * ( 1. - .85 * away ) ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .10, .125, .20 ) * ( 1. + n.y * .5 ), uNight );
       c *= vTint * light * mix( 1., mix( .34, 1.05, smoothstep( .1, .75, vUv.y ) ), away ); /* far woods are dark between the crowns */ float d = distance( cameraPosition, vP ), f = smoothstep( uFog.x, uFog.y, d ); c = mix( c, uHaze, f );
       gl_FragColor = vec4( c, alpha );
       #include <tonemapping_fragment>
@@ -61,7 +61,7 @@ export function grove(spots: Spot[], file: ArrayBuffer, leaves: THREE.Texture) {
   const mat = live(new THREE.MeshStandardMaterial({ map: leaves, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.32, ...COVER }), {
     vertex: 'transformed.x += ( sin( uTime * 1.2 + instanceMatrix[ 3 ].x * .07 ) * .6 + sin( uTime * 2.9 + instanceMatrix[ 3 ].z * .3 + position.z * 9. ) * .25 ) * position.y * position.y * .026;',
     fragmentHead: '#undef DOUBLE_SIDED',
-    colour: 'diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * 4. * vColor.rgb * vColor.rgb * vec3( .82, 1.1, .8 ); { vec2 q = fwidth( vMapUv ) * 1024.; diffuseColor.a *= 1. + .1 * max( log2( max( q.x, q.y ) ), 0. ); } /* or crowns thin out with distance */',
+    colour: 'diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * 4. * vColor.rgb * vColor.rgb * vec3( .82, 1.1, .8 ) * mix( vec3( 1. ), vec3( .62, .5, .62 ), uNight ); totalEmissiveRadiance += vec3( .004, .006, .011 ) * uNight; { vec2 q = fwidth( vMapUv ) * 1024.; diffuseColor.a *= 1. + .1 * max( log2( max( q.x, q.y ) ), 0. ); } /* or crowns thin out with distance */',
     light: 'reflectedLight.directSpecular *= .12; reflectedLight.indirectSpecular *= .12; if ( vMapUv.x < .5 || vMapUv.y > .5 ) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[ 0 ].color * RECIPROCAL_PI * .55 * pow( max( dot( - geometryViewDir, directionalLights[ 0 ].direction ), 0. ), 3. );',
   });
   const lots = new Map<number, Spot[]>(); for (const s of spots) { const k = s.kind * 8 + Math.floor((Math.atan2(s.z, s.x) / Math.PI + 1) * 3.999); lots.set(k, [...(lots.get(k) ?? []), s]); }

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GATES, LENGTH, height, line, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
-import { BOARD, PALLOW, PLACES, lens, shoot } from '../lib/camera';
+import { BOARD, PALLOW, PLACES, lens, lift, room as standBack, settle, shoot } from '../lib/camera';
 import { dome, photographSites, shared, sky, sunlight, nearestFloods } from './look';
 import { buildWorld } from './world';
 import { Car, Smoke } from './car';
@@ -54,15 +54,15 @@ async function run() {
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 
   // --- how big things are on this screen
-  const sections = [...document.querySelectorAll<HTMLElement>('[data-stop]')]; let stops: Stop[] = [], W = 0, H = 0, wide = true;
+  const sections = [...document.querySelectorAll<HTMLElement>('[data-stop]')]; let stops: Stop[] = [], tops: number[] = [], topOf = -1, W = 0, H = 0, wide = true; // tops: where the words begin, from the top of the screen
   const boardH = BOARD.h, frameBits: THREE.Mesh[] = [];
-  const backArt = document.createElement('canvas'); backArt.width = 1024; backArt.height = 512; { const c = backArt.getContext('2d')!; c.fillStyle = '#FFD65C'; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#20234f'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 250px Gabarito, sans-serif'; c.fillText('Pallow', 512, 262, 940); }
+  const backArt = document.createElement('canvas'); backArt.width = 1024; backArt.height = 512; { const c = backArt.getContext('2d')!; c.fillStyle = '#FFD65C'; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#20234f'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 110px Gabarito, sans-serif'; c.fillText('Pallow', 512, 262, 940); }
   const backTex = new THREE.CanvasTexture(backArt); backTex.colorSpace = THREE.SRGBColorSpace; backTex.anisotropy = 8; const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.7 });
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x6f5a44, roughness: 0.85 });
   const measure = () => {
     W = innerWidth; H = innerHeight; wide = W / H > 0.95; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); camera.aspect = W / H; (smoke.points.material as THREE.ShaderMaterial).uniforms.px.value = H * ratio * 0.9;
     stops = sections.map((el, i) => { const top = el.getBoundingClientRect().top + scrollY; return { s: PLACES[i], from: i ? top : 0, to: top + el.offsetHeight - H * (calm || i === sections.length - 1 ? 1 : 1.6) /* the words stay pinned 60vh longer than this, to fade where they are */, gate: el.classList.contains('opens') }; });
-    room.measure();
+    room.measure(); topOf = -1; tops = sections.map((el) => { const w = el.querySelector('.words'); return w ? w.getBoundingClientRect().top - w.parentElement!.getBoundingClientRect().top : H; });
     const bw = boardH * (room.el.offsetWidth / room.el.offsetHeight), y = BOARD.y; world.board.scale.set(bw, boardH, 1); world.board.position.set(0, y, 0);
     frameBits.splice(0).forEach((m) => { m.geometry.dispose(); m.removeFromParent(); });
     const bar = (w: number, h: number, d: number, x: number, yy: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat); m.position.set(x, yy, z); m.castShadow = m.receiveShadow = true; world.frame.add(m); frameBits.push(m); };
@@ -73,7 +73,7 @@ async function run() {
     const fixed: THREE.Object3D[] = []; world.group.traverse((o) => { if (o.userData.casts ??= o.castShadow) { o.castShadow = true; fixed.push(o); } }); me.root.visible = false;
     sun.shadow.needsUpdate = true; renderer.render(scene, camera); me.root.visible = true; for (const o of fixed) o.castShadow = false;
   };
-  measure(); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth;
+  measure(); void document.fonts.ready.then(() => { measure(); }); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth;
     measure(); back(kept); jump(); drawShadows(); }); // stay at the same place on the lap
   // A place on the lap as a stop and how far on from it, which holds for any window size.
   const next = (j: number) => stops[j + 1]?.from ?? stops[j].from + 1, where = () => { const i = Math.max(0, stops.findLastIndex((q) => scrollY >= q.from)); return i + Math.min(0.999, (scrollY - stops[i].from) / (next(i) - stops[i].from)); };
@@ -82,18 +82,18 @@ async function run() {
   addEventListener('pagehide', () => { try { sessionStorage.lap = scrollY > 40 ? where() : ''; } catch { /* private mode */ } });
 
   // --- scrolling
-  let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0, late = 0, still = 0; const batch: number[] = [], shown = { side: 0.8 };
+  let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0, late = 0, still = 0; const batch: number[] = [], shown = { side: 0.8, lift: 0 };
   const jump = () => { y = scrollY; me.s = place(stops, y).s; };
   addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pointer = { x: e.clientX / W - 0.5, y: e.clientY / H - 0.5 }; }, { passive: true });
   // Menu links fly there: up over the circuit, across, and down behind the car, so you see where you went.
-  let flight: { t: number; time: number; rise: number; eye: THREE.Vector3; yaw: number; pitch: number; fov: number; side: number; s: number; turn: number; tilt: number; v: THREE.Vector3 } | null = null; const seen = new THREE.Vector3(), speed = new THREE.Vector3();
+  let flight: { t: number; time: number; rise: number; eye: THREE.Vector3; yaw: number; pitch: number; fov: number; side: number; lift: number; s: number; turn: number; tilt: number; v: THREE.Vector3 } | null = null; const seen = new THREE.Vector3(), speed = new THREE.Vector3();
   const veil = $<HTMLElement>('.veil'), heading = new THREE.Euler(0, 0, 0, 'YXZ');
   const go = (to: number, focus = true) => {
     const land = () => { scrollTo({ top: to ? stops[to].from + 2 : 0, behavior: 'instant' }); if (focus) sections[to].querySelector<HTMLElement>('h2,h1')?.focus({ preventScroll: true }); };
     if (to === place_.stop && place_.k > 0.98) return land();
     if (calm) { veil.classList.add('on'); setTimeout(() => { land(); jump(); veil.classList.remove('on'); }, 220); return; }
     heading.setFromQuaternion(camera.quaternion); const far = camera.position.distanceTo(shoot({ s: PLACES[to], stop: to, k: 1, out: false }, wide).eye);
-    flight = { t: 0, time: clamp(1.1 + far / 330, 1.3, 2.4), rise: Math.min(far * 0.3, 95), tilt: Math.min(far / 100, 1) * (flight ? 0.1 : 0.22), turn: 0, v: flight ? speed.clone() : new THREE.Vector3(), eye: camera.position.clone(), yaw: heading.y, pitch: heading.x, fov: camera.fov, side: shown.side, s: me.s + Math.round((PLACES[to] - me.s) / LENGTH) * LENGTH }; /* the short way round */ land(); y = scrollY;
+    flight = { t: 0, time: clamp(1.1 + far / 330, 1.3, 2.4), rise: Math.min(far * 0.3, 95), tilt: Math.min(far / 100, 1) * (flight ? 0.1 : 0.22), turn: 0, v: flight ? speed.clone() : new THREE.Vector3(), eye: camera.position.clone(), yaw: heading.y, pitch: heading.x, fov: camera.fov, side: shown.side, lift: shown.lift, s: me.s + Math.round((PLACES[to] - me.s) / LENGTH) * LENGTH }; /* the short way round */ land(); y = scrollY;
   };
   document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
     const to = sections.findIndex((x) => x.id === a.hash.slice(1)); if (to < 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -172,21 +172,21 @@ async function run() {
     look.x += (pointer.x - look.x) * (1 - Math.exp(-dt * 4)); look.y += (pointer.y - look.y) * (1 - Math.exp(-dt * 4));
     const flat = place_.stop === PALLOW ? k * clamp((fly - 0.9) / 0.1, 0, 1) : 0, sway = calm ? 0 : 1 - flat; eye.copy(now.eye).sub(now.look);
     const far = eye.length(); eye.applyAxisAngle(THREE.Object3D.DEFAULT_UP, (-look.x * 0.22 + Math.sin(time * 0.23) * 0.02 * k) * sway); eye.y += (look.y * far * 0.09 + Math.sin(time * 0.31) * far * 0.006) * sway;
-    camera.position.copy(now.look).add(eye); const buzz = (Math.abs(me.v) / 90) * 0.022 * (1 - k); camera.position.y += Math.sin(time * 37) * buzz; camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 1); camera.lookAt(now.look); camera.fov = lens(now, W / H); shown.side = now.side;
+    camera.position.copy(now.look).add(eye); const buzz = (Math.abs(me.v) / 90) * 0.022 * (1 - k); camera.position.y += Math.sin(time * 37) * buzz; camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 1); camera.lookAt(now.look); camera.fov = lens(now, W / H, wide ? 1 : standBack(place_.stop, place_.k, tops[place_.stop] / H, (calm ? 113 : 92) / H)); shown.side = now.side; shown.lift = lift(place_.stop, place_.k, tops[place_.stop] / H, (calm ? 113 : 92) / H);
     if (flight) {
       const e = glide(fly), arc = Math.sin(e * Math.PI); heading.setFromQuaternion(camera.quaternion); const raw = heading.y - flight.yaw - flight.turn, turn = (flight.turn += Math.atan2(Math.sin(raw), Math.cos(raw))); // keeps turning the way it began, even past half a circle
       heading.set(mix(flight.pitch, heading.x, e) - arc * flight.tilt, flight.yaw + turn * e, 0); camera.quaternion.setFromEuler(heading);
-      camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.position.addScaledVector(flight.v, flight.time * fly * (1 - fly) ** 3); /* carries on from a flight it interrupts */ camera.fov = mix(flight.fov, camera.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e);
+      camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.position.addScaledVector(flight.v, flight.time * fly * (1 - fly) ** 3); /* carries on from a flight it interrupts */ camera.fov = mix(flight.fov, camera.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e); shown.lift = mix(flight.lift, shown.lift, e);
     }
     if (live && (flight || place_.stop !== EURONEWS + 1 || k < 0.9)) onAir(false);
     if (live) { world.sites[EURONEWS]!.lens!(camera.position); camera.lookAt(tmp.copy(me.root.position).setY(me.root.position.y + 0.6)); camera.translateZ(-2.4); camera.rotateY(-look.x * 0.2); camera.rotateX(-look.y * 0.14); camera.fov = wide ? 25 : 34; }
     if (place_.stop <= EVENING) wish = null; { const to = dark() ? 1 : 0, n = shared.night.value; evening(Math.abs(to - n) < 0.004 ? to : n + (to - n) * (1 - Math.exp(-dt * 1.1))); if (n > 0) nearestFloods(tmp.copy(camera.position).lerp(now.look, 0.7)); }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
-    camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.3 * Math.abs(shown.side) - 0.1), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
+    camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * shown.lift, W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
     spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(tmp.copy(sunDir).lerp(overhead, shared.night.value).normalize(), 30);
     still = Math.abs(me.v) < 0.02 && burn <= 0 && !flight ? still + 1 : 0; spot.shadow.autoUpdate = still < 40 || (shared.night.value > 0 && shared.night.value < 1); // a parked car's shadow doesn't change
 
-    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', (place_.stop === PALLOW ? 0 : words).toFixed(3)); root.classList.toggle('on-paper', flat > 0.92);
+    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', (place_.stop === PALLOW ? 0 : wide ? words : settle(words)).toFixed(3)); if (place_.stop !== topOf) root.style.setProperty('--top', `${tops[topOf = place_.stop]}px`); root.classList.toggle('on-paper', flat > 0.92);
     const current = words > (place_.out ? 0.985 : 0.55) ? place_.stop : -1;
     if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (!calm && current > 0) play(current - 1); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
     // The sector's title, while the car goes under its bridge. Backing up brings back the sector before.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distance, LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, line, lineCurve, pitWall } from '../src/lib/track.ts';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { PALLOW, PLACES, SITES, lens, shoot } from '../src/lib/camera.ts';
+import { PALLOW, PLACES, SITES, lens, lift, shoot } from '../src/lib/camera.ts';
 import { place, type Stop } from '../src/lib/timeline.ts';
 
 // The page as it is on a 900px tall screen: legs of 230vh, 110vh longer into a new sector.
@@ -63,7 +63,7 @@ for (const [W, H] of [[1440, 900], [390, 844]]) test(`the car stays in the pictu
   const wide = W > H, stops: Stop[] = LAP, cam = new PerspectiveCamera(), lost: string[] = [];
   for (let y = 0; y <= stops[stops.length - 1].from; y += 16) {
     const p = place(stops, y), v = shoot(p, wide), c = line(p.s); if (p.stop === PALLOW && p.k > 0.12) continue; // there the billboard is the subject
-    cam.fov = lens(v, W / H); cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * (0.3 * Math.abs(v.side) - 0.1), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.fov = lens(v, W / H); cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * lift(p.stop, p.k, 0.45, 0.11), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const q = new Vector3(c.x, c.y + 0.6, c.z).project(cam); if (Math.abs(q.x) > 0.92 || Math.abs(q.y) > 0.92 || q.z > 1) lost.push(`${y}: stop ${p.stop} k ${p.k.toFixed(2)} at ${q.x.toFixed(2)}, ${q.y.toFixed(2)}`);
   }
   assert.deepEqual(lost, []);
@@ -76,9 +76,9 @@ test('on the straights the car keeps a metre of tarmac beside it, and more on th
 
 for (const [W, H] of [[1440, 900], [1920, 1080], [1280, 720], [1024, 768], [390, 844]]) test(`every project's building fits in the picture at its stop (${W}x${H})`, () => {
   const wide = W / H > 0.95, cam = new PerspectiveCamera();
-  STOP_AT.forEach((s, i) => {
+  for (const top of wide ? [0] : [0.36, 0.45, 0.6]) STOP_AT.forEach((s, i) => {
     if (i === PALLOW - 1) return; const v = shoot({ s, stop: i + 1, k: 1, out: false }, wide), q = SITES[i];
-    cam.fov = lens(v, W / H); cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * (0.3 * Math.abs(v.side) - 0.1), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.fov = lens(v, W / H); cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * lift(i + 1, 1, top, 0.11), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const across = new Vector3().subVectors(v.eye, new Vector3(q.x, v.eye.y, q.z)).normalize().cross(new Vector3(0, 1, 0));
     for (const e of wide ? [-10, 10] : [-6, 6]) { const p = new Vector3(q.x, q.y + 4, q.z).addScaledVector(across, e).project(cam); assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 0.95, `corner ${i + 1}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`); if (wide) assert.ok(p.x * v.side > -0.3, `corner ${i + 1} is behind the words: ${p.x.toFixed(2)}`); }
   });
