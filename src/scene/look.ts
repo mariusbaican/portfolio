@@ -52,16 +52,13 @@ export function grain(size: number, octaves: [number, number][], seed: number, b
   const rnd = seeded(seed), h = new Float32Array(size * size);
   for (const [cells, amount] of octaves) {
     const g = Float32Array.from({ length: cells * cells }, rnd);
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const u = (x / size) * cells, v = (y / size) * cells, i = u | 0, j = v | 0; let f = u - i, k = v - j; f = f * f * (3 - 2 * f); k = k * k * (3 - 2 * k);
-      const i1 = (i + 1) % cells, j1 = (j + 1) % cells;
-      h[y * size + x] += amount * ((g[j * cells + i] * (1 - f) + g[j * cells + i1] * f) * (1 - k) + (g[j1 * cells + i] * (1 - f) + g[j1 * cells + i1] * f) * k);
-    }
+    const lo = new Uint16Array(size), hi = new Uint16Array(size), mix = new Float32Array(size); for (let x = 0; x < size; x++) { const u = (x / size) * cells, f = u % 1; lo[x] = u; hi[x] = (lo[x] + 1) % cells; mix[x] = f * f * (3 - 2 * f); } // the same for rows and columns
+    for (let y = 0; y < size; y++) { const a = lo[y] * cells, b = hi[y] * cells, k = mix[y], row = y * size; for (let x = 0; x < size; x++) { const i = lo[x], j = hi[x], f = mix[x], top = g[a + i] + (g[a + j] - g[a + i]) * f; h[row + x] += amount * (top + (g[b + i] + (g[b + j] - g[b + i]) * f - top) * k); } }
   }
   const c = new Uint8Array(size * size * 4), n = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const p = y * size + x, dx = (h[y * size + ((x + 1) % size)] - h[p]) * bump, dy = (h[((y + 1) % size) * size + x] - h[p]) * bump, l = Math.hypot(dx, dy, 1);
-    c.set([h[p] * 255, h[p] * 255, h[p] * 255, 255], p * 4); n.set([127.5 - (dx / l) * 127, 127.5 - (dy / l) * 127, 127.5 + 127 / l, 255], p * 4);
+    const p = y * size + x, dx = (h[y * size + ((x + 1) % size)] - h[p]) * bump, dy = (h[((y + 1) % size) * size + x] - h[p]) * bump, l = Math.sqrt(dx * dx + dy * dy + 1), q = p * 4;
+    c[q] = c[q + 1] = c[q + 2] = h[p] * 255; n[q] = 127.5 - (dx / l) * 127; n[q + 1] = 127.5 - (dy / l) * 127; n[q + 2] = 127.5 + 127 / l; c[q + 3] = n[q + 3] = 255;
   }
   return [c, n].map((d) => {
     const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t;

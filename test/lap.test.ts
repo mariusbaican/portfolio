@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, line, lineCurve, pitWall } from '../src/lib/track.ts';
+import { distance, LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, line, lineCurve, pitWall } from '../src/lib/track.ts';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { PALLOW, PLACES, SITES, lens, shoot } from '../src/lib/camera.ts';
 import { place, type Stop } from '../src/lib/timeline.ts';
@@ -106,4 +106,8 @@ test('the ground, drawn in coarse squares, never covers the road or its kerbs', 
   let worst = { over: -1, s: 0 }; for (let s = 0; s < LENGTH; s++) { const p = at(s), e = (w: number) => ({ x: p.x - p.dz * w, z: p.z + p.dx * w }), a = e(-HALF), b = e(HALF), ya = height(a.x, a.z), yb = height(b.x, b.z);
     for (let w = -HALF; w <= HALF; w += HALF / 4) { const q = e(w), over = g(q.x, q.z) - (ya + ((w + HALF) / (2 * HALF)) * (yb - ya)); if (over > worst.over) worst = { over, s }; } }
   assert.ok(worst.over < 0.07, `${worst.over.toFixed(3)} m above the road's base at ${worst.s}`);
+});
+
+test('the quick distance to the road agrees with measuring every point', () => {
+  for (let k = 0; k < 4000; k++) { const x = Math.sin(k * 12.9898) * 700, z = Math.sin(k * 78.233) * 700; let d = 1e9; for (let i = 0; i < LENGTH; i += 3) d = Math.min(d, Math.hypot(POINTS[i].x - x, POINTS[i].z - z)); assert.ok(Math.abs(d - distance(x, z)) < 1e-6, `${x}, ${z}`); }
 });

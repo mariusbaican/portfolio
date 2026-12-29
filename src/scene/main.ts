@@ -21,11 +21,13 @@ async function run() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.3;
   // The five start lights show how far loading has got. They come on one at a time, then all go out and the lap is yours.
   const sound = new Sound($('.sound'), calm), panel = $<HTMLElement>('.start-lights'), lamps = [...panel.querySelectorAll('i')]; let lit = 0, due = 0, allOn = () => {}; const full = new Promise<void>((r) => { allOn = r; });
-  const step = (n: number) => { due = n; }, tock = setInterval(() => { if (lit >= due) return; lamps[lit++].classList.add('on'); panel.setAttribute('aria-valuenow', String(lit)); sound.beep(); if (lit === 5) { clearInterval(tock); setTimeout(allOn, 420); } }, 190);
+  const step = (n: number) => { due = n; }, tock = setInterval(() => { if (lit >= due) return; lamps[lit++].classList.add('on'); panel.setAttribute('aria-valuenow', String(lit)); sound.beep(); if (lit === 5) { clearInterval(tock); setTimeout(allOn, 320); } }, 130);
   step(1);
-  const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pictures = new THREE.TextureLoader(), again = <T>(get: () => Promise<T>) => get().catch(() => new Promise((r) => setTimeout(r, 500)).then(get));
+  const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), again = <T>(get: () => Promise<T>) => get().catch(() => new Promise((r) => setTimeout(r, 500)).then(get));
   // A picture that won't load leaves a plain colour behind; only the car is essential.
-  const picture = (url: string, ...instead: number[]) => again(() => pictures.loadAsync(url)).catch(() => { const t = new THREE.DataTexture(new Uint8Array(instead), 1, 1); t.needsUpdate = true; return t as THREE.Texture; }), font = (f: string) => document.fonts.load(f).catch(() => []);
+  // Unpacked away from the main thread, so the page doesn't freeze while it happens.
+  const fetched = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const t = new THREE.Texture(await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); t.flipY = false; t.needsUpdate = true; return t; };
+  const picture = (url: string, ...instead: number[]) => again(() => fetched(url)).catch(() => { const t = new THREE.DataTexture(new Uint8Array(instead), 1, 1); t.needsUpdate = true; return t as THREE.Texture; }), font = (f: string) => document.fonts.load(f).catch(() => []);
   const [carModel, treeCol, treeNor, adverts] = await Promise.all([again(() => load.loadAsync('/models/car.glb')), picture('/models/trees.webp', 0, 0, 0, 0), picture('/models/trees-n.webp', 128, 128, 255, 255), picture('/models/adverts.webp', 32, 48, 79, 255), font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]);
   adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; step(2); await new Promise((r) => setTimeout(r));
 
@@ -66,7 +68,7 @@ async function run() {
   addEventListener('pagehide', () => { try { sessionStorage.lap = scrollY > 40 ? where() : ''; } catch { /* private mode */ } });
 
   // --- scrolling
-  let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0, frames = 0; const shown = { side: 0.8 };
+  let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0.016, frames = 0, still = 0; const shown = { side: 0.8 };
   const jump = () => { y = scrollY; me.s = place(stops, y).s; };
   addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pointer = { x: e.clientX / W - 0.5, y: e.clientY / H - 0.5 }; }, { passive: true });
   // Menu links fly there: up over the circuit, across, and down behind the car, so you see where you went.
@@ -125,7 +127,8 @@ async function run() {
     const dt = Math.min((ms - last) / 1000, 0.05); last = ms; if (dt <= 0) return; if (!calm) time += dt; shared.time.value = time;
     if (innerWidth === W) kept = where();
     // Drop some sharpness rather than smoothness when a computer can't keep up.
-    if (++frames > 40) { slow = mix(slow, dt, 0.04); if (slow > 0.022 && (ratio > 0.75 || world.blades.visible)) { if (ratio <= 1 && world.blades.visible) world.blades.visible = false; else ratio = Math.max(0.75, ratio - 0.25); slow = 0.012; frames = 0; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } }
+    // `slow` creeps towards the middle frame time, so a few hiccups from other programs don't count against it.
+    if (++frames > 40) { slow += dt > slow ? 0.0002 : -0.0002; if (slow > 0.022 && (ratio > 0.75 || world.blades.visible)) { if (ratio <= 1 && world.blades.visible) world.blades.visible = false; else ratio = ratio > 1 ? 1 : 0.75; slow = 0.017; frames = 0; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } }
     if (calm) { const i = stops.findIndex((q, j) => j === stops.length - 1 || scrollY < (q.to + stops[j + 1].from) / 2); if (i !== place_.stop) me.s = stops[i].s; place_ = { s: stops[i].s, stop: i, k: 1, out: false }; }
     else { y += (scrollY - y) * (1 - Math.exp(-dt * 5.5)); place_ = place(stops, y); }
     const { s, k } = place_; let fly = 1; // 1 once landed
@@ -151,6 +154,7 @@ async function run() {
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
     camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.3 * Math.abs(shown.side) - 0.1), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
     spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(sunDir, 30);
+    still = Math.abs(me.v) < 0.02 && burn <= 0 && !flight ? still + 1 : 0; spot.shadow.autoUpdate = still < 40; // a parked car's shadow doesn't change
 
     room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', (place_.stop === PALLOW ? 0 : words).toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
     const current = words > (place_.out ? 0.985 : 0.55) ? place_.stop : -1;

@@ -75,7 +75,14 @@ export function curve(s: number) {
 }
 
 const nearest = (p: P2) => pts.reduce((best, q, i) => (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(pts[best].x - p.x, pts[best].z - p.z) ? i : best), 0);
-export const distance = (x: number, z: number) => { let d = 1e9; for (let i = 0; i < LENGTH; i += 3) d = Math.min(d, (pts[i].x - x) ** 2 + (pts[i].z - z) ** 2); return Math.sqrt(d); };
+/** How far a point is from the middle of the road. Asked tens of thousands of times while building the world, so each
+ *  24 m square remembers which points of the road could be the nearest to anything inside it. */
+const CELL = 24, squares = new Map<number, P2[]>();
+export const distance = (x: number, z: number) => {
+  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), key = (cx + 5000) * 10000 + cz + 5000; let list = squares.get(key);
+  if (!list) { const mx = (cx + 0.5) * CELL, mz = (cz + 0.5) * CELL, all = pts.filter((_, i) => i % 3 === 0).map((p) => ({ p, d: Math.hypot(p.x - mx, p.z - mz) })), reach = Math.min(...all.map((q) => q.d)) + CELL * Math.SQRT2; squares.set(key, (list = all.filter((q) => q.d <= reach).map((q) => q.p))); }
+  let d = 1e18; for (const p of list) { const a = p.x - x, b = p.z - z, e = a * a + b * b; if (e < d) d = e; } return Math.sqrt(d);
+};
 
 /** How far the car's middle may stray from the middle of the road. In corners its outer wheels just reach the kerb;
  *  on the straights, where there is nothing to gain, it keeps over a metre of tarmac between its wheels and the grass. */

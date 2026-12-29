@@ -1,6 +1,4 @@
 ---
-import '@fontsource-variable/anybody/standard.css';
-import '@fontsource-variable/hanken-grotesk';
 import '../styles/site.css';
 import display from '@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2?url';
 import { GATES, LENGTH, POINTS } from '../lib/track';
@@ -41,6 +39,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <meta name="theme-color" content="#26331d" />
     <link rel="preload" href={display} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/models/car.glb" as="fetch" crossorigin />
+    {['trees', 'trees-n', 'adverts'].map((f) => <link rel="preload" href={`/models/${f}.webp`} as="fetch" crossorigin fetchpriority="low" />)}
     <script is:inline>document.documentElement.classList.add('three'); if (location.hash || (performance.getEntriesByType('navigation')[0]?.type !== 'navigate' && sessionStorage.lap)) document.documentElement.classList.add('deep');</script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
