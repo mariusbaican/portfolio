@@ -90,8 +90,8 @@ export class Room {
     for (const b of this.bodies) { b.el.style.transform = `translate(${(b.x - b.hx).toFixed(1)}px,${(b.y - b.hy).toFixed(1)}px) rotate(${b.a.toFixed(1)}deg) scale(${(1 + b.q * 0.6).toFixed(3)},${(1 - b.q).toFixed(3)})`; b.el.style.zIndex = b.held || b.y > s.y ? '4' : '2'; }
     for (const i of [this.back, this.front]) i.style.transform = `scaleY(${(1 - this.sofaQ).toFixed(4)})`;
   }
-  /** A little hop for everyone: hints that they can be played with. */
-  hop() { if (!this.calm) this.bodies.forEach((b, i) => setTimeout(() => { if (!b.held) { b.vy = -620 - i * 40; b.vq -= 2; } }, i * 90)); }
+  /** A little hop for everyone: hints that they can be played with. As high as the cushions are big, or on a small sofa they knock each other off their seats. */
+  hop() { if (!this.calm) this.bodies.forEach((b, i) => setTimeout(() => { if (!b.held) { b.vy = -(620 + i * 40) * Math.min(1, Math.sqrt(b.w / 170)); b.vq -= 2; } }, i * 90)); }
 
   private grab(b: Body) {
     if (this.calm) (b.el as HTMLButtonElement).disabled = true;
