@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { GATES, LENGTH, height, line, lineCurve, sectorAt } from '../lib/track';
+import { GATES, LENGTH, height, line, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
 import { BOARD, PALLOW, PLACES, lens, shoot } from '../lib/camera';
 import { dome, photographSites, shared, sky, sunlight } from './look';
@@ -148,7 +148,7 @@ async function run() {
     if (me.v > 6 && me.s > LENGTH - 75 && me.s < LENGTH - 1) shared.cheer.value = Math.min(1, shared.cheer.value + dt * 3); // the stands rise as the lap is finished
     const braking = !flight && me.v > 22 && k > 0.02 && k < 0.6 && me.pitch < -0.004;
     if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < 2; j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back), burn > 0 ? 9 : 0, p.dx, p.dz); } }
-    smoke.update(dt); sound.update(me.v, lineCurve(me.s), braking, burn > 0, shared.cheer.value, room.covers);
+    smoke.update(dt); sound.update(burn > 0, shared.cheer.value);
 
     now = shoot(place_, wide, clamp(Math.abs(me.v) / 90, 0, 1));
     look.x += (pointer.x - look.x) * (1 - Math.exp(-dt * 4)); look.y += (pointer.y - look.y) * (1 - Math.exp(-dt * 4));
