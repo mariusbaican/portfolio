@@ -1,7 +1,7 @@
 /** The ground beside the road: which parts are mown, bare or built on, and trackside furniture. */
 import * as THREE from 'three';
 import { GATES, HALF, LENGTH, STOP_AT, at, curve, height } from '../lib/track';
-import { live, seeded, floods } from './look';
+import { live, floods } from './look';
 
 export const AREA = 700;
 export const SECTOR_COLOURS = [0xd21f04, 0x1f5fc4, 0xf2a900], SECTORS = ['Projects', 'Experience', 'Education'];
