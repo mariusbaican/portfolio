@@ -1,0 +1,105 @@
+---
+import '@fontsource-variable/anybody/standard.css';
+import '@fontsource-variable/hanken-grotesk';
+import '../styles/site.css';
+import { LENGTH, POINTS, STOP_AT } from '../lib/track';
+
+const checkpoints = [
+  { id: 'brick-web', sector: 'projects', label: 'Projects', title: 'brick-web', lead: 'A robotics team runs on this.',
+    text: 'The web platform for BrickBot, the robotics team I mentor: public site, links page, CMS, parts inventory and accounts. Members use one login for everything, and the database enforces what each of them is allowed to do. The site also takes card donations.',
+    stack: 'TypeScript, Astro, React, Tailwind CSS, Supabase, Cloudflare, Stripe', links: [['See it live', 'https://dev.brickbot.ro/en/'], ['Code', 'https://github.com/BrickBot15996/brick-web']] },
+  { id: 'pallow', sector: 'projects', title: 'Pallow' },
+  { id: 'brickdocs', sector: 'projects', label: 'Projects', title: 'BrickDocs', lead: 'How a competition robot works, taught by doing.',
+    text: 'Interactive lessons for newcomers, so you get to turn the gears and take the robot apart yourself. I’m rebuilding it now.',
+    stack: 'TypeScript, Astro, MDX', links: [['See it in progress', 'https://dev.docs.brickbot.ro'], ['Code', 'https://github.com/BrickBot15996/brickbot-docs/tree/remake']] },
+  { id: 'quickstart', sector: 'projects', label: 'Projects', title: 'Quickstart', lead: 'The framework our robots start from.',
+    text: 'You describe the robot as subsystems and what it does as commands, which can run in sequence, in parallel or on a condition. Motor control, motion profiles and localization are built in. You can also record a driver’s run and replay it as an autonomous one.',
+    stack: 'Kotlin, Java', links: [['Code', 'https://github.com/BrickBot15996/new_quickstart']] },
+  { id: 'euronews', sector: 'experience', label: 'Experience', title: 'Euronews Romania', lead: 'Web Development Intern, June to September 2026',
+    text: 'I built accessible interfaces in React and Next.js and connected them to backend cloud services for data, authentication and error handling.', links: [] },
+  { id: 'brickbot', sector: 'experience', label: 'Experience', title: 'BrickBot', lead: 'Robotics Team Mentor, 2023 to present',
+    text: 'I coached the team to its first World Championship qualification and a global top-10 finish out of 8,000+ teams. I also guide students through engineering, CAD and software architecture.', links: [] },
+  { id: 'politehnica', sector: 'education', label: 'Education', title: 'POLITEHNICA Bucharest', lead: 'Computer Science and Engineering', text: '', links: [] },
+];
+const path = (from: number, to: number) => 'M' + Array.from({ length: Math.floor((to - from) / 6) + 1 }, (_, i) => POINTS[Math.min(from + i * 6, to) % LENGTH]).map((p) => `${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join('L');
+const cuts = [0, STOP_AT[3] + 70, STOP_AT[5] + 90, LENGTH];
+const people = [['Ana', 'rose-stripe'], ['Mihai', 'ink-gingham'], ['Tom', 'sky-line'], ['Ben', 'coral-stripe']];
+const about = 'Marius Baican builds web platforms, from the database to the interface, and mentors a robotics team. Open to internships in Bucharest or remote.';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Marius Baican, full-stack developer</title>
+    <meta name="description" content={about} />
+    <meta name="theme-color" content="#1d2a17" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip" href="#brick-web">Skip to projects</a>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <div class="veil" aria-hidden="true"></div>
+    <header class="nav">
+      <a class="me" href="#start">Marius Baican</a>
+      <nav aria-label="Main">
+        <a href="#brick-web" data-sector="projects">Projects</a><a href="#euronews" data-sector="experience">Experience</a><a href="#politehnica" data-sector="education">Education</a>
+        <a class="resume" href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
+      </nav>
+    </header>
+    <main>
+      <section class="stop first" id="start" data-stop>
+        <div class="hold"><div class="words">
+          <h1 tabindex="-1">Marius<br />Baican</h1>
+          <p class="lead">I build web platforms, from the database to the interface.</p>
+          <p>Open to internships, Bucharest or remote.</p>
+          <p class="cue"><span class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="go">Scroll to drive</span><button class="rev" type="button">Rev the engine</button></p>
+          <p class="best" role="status"></p>
+        </div></div>
+      </section>
+      {checkpoints.map((c) => c.id === 'pallow' ? (
+        <section class="stop flat" id="pallow" data-stop data-sector="projects">
+          <div class="hold"><div id="pallow-room">
+            <div class="wall"></div>
+            <div class="pallow-words">
+              <h2 tabindex="-1"><img class="pallow-logo" src="/pallow/pallow.svg" alt="Pallow" width="215" height="54" /></h2>
+              <p class="pallow-title"><span>Remember </span><span>the little </span><span>things about </span><span>your friends</span></p>
+              <p>A mobile app for remembering what’s going on with your friends. Type or say what’s new, and AI picks out what’s worth keeping. You check the list before anything is saved to your phone. Still in development.</p>
+              <p class="stack">TypeScript, Expo, React Native, SQLite, Cloudflare</p>
+              <p class="links"><a href="https://github.com/mariusbaican/pallow">Code</a></p>
+            </div>
+            <img class="sofa-back" src="/pallow/sofa-back.svg" alt="" draggable="false" />
+            {people.map(([name, cloth], i) => <button type="button" class={`cushion c${i}`} aria-label={`Cushion named ${name}: throw it`}><img src={`/pallow/${cloth}.webp`} alt="" width="360" height="324" draggable="false" /><b>{name}</b></button>)}
+            <img class="sofa-front" src="/pallow/sofa-front.svg" alt="" draggable="false" />
+          </div></div>
+        </section>
+      ) : (
+        <section class="stop" id={c.id} data-stop data-sector={c.sector}>
+          <div class="hold"><div class="words">
+            <p class="sector">{c.label}</p>
+            <h2 tabindex="-1" class:list={{ long: c.title.length > 16 }}>{c.title}</h2>
+            <p class="lead">{c.lead}</p>
+            {c.text && <p>{c.text}</p>}
+            {c.stack && <p class="stack">{c.stack}</p>}
+            {c.links!.length > 0 && <p class="links">{c.links!.map(([t, u]) => <a href={u}>{t}</a>)}</p>}
+          </div></div>
+        </section>
+      ))}
+      <section class="stop last" id="contact" data-stop>
+        <div class="hold"><div class="words">
+          <h2 tabindex="-1">Let’s talk</h2>
+          <p class="lead"><a href="mailto:marius.baican18@gmail.com">marius.baican18@gmail.com</a></p>
+          <p class="links"><a href="https://linkedin.com/in/mariusbaican">LinkedIn</a><a href="https://github.com/mariusbaican">GitHub</a><a href="/resume.pdf" target="_blank" rel="noopener">Resume</a></p>
+          <p class="cue"><button class="again" type="button">Go again</button></p>
+        </div></div>
+      </section>
+    </main>
+    <svg class="map" viewBox="-300 -195 610 375" aria-hidden="true">
+      <path class="all" d={path(0, LENGTH)} />
+      {[0, 1, 2].map((i) => <path class={`done d${i}`} pathLength="1" d={path(cuts[i], cuts[i + 1])} />)}
+      <circle class="dot" r="13" />
+    </svg>
+    <p class="lap-time" aria-hidden="true">0:00.000</p>
+    <script>import '../scene/main';</script>
+  </body>
+</html>

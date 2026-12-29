@@ -1,0 +1,16 @@
+
+# Playwright
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+
+# Build
+dist/
+.astro/
+.DS_Store
+
+# Has a phone number in it, and this repository is public
+public/resume.pdf

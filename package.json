@@ -1,0 +1,25 @@
+{
+  "name": "portfolio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build",
+    "preview": "astro preview",
+    "test": "node --test test/*.test.ts",
+    "models": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/models.py"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^6.0.1",
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "astro": "^5.18.2",
+    "three": "^0.182.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.182.0",
+    "playwright": "1.65.2",
+    "typescript": "~5.9.3"
+  }
+}

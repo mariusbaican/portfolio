@@ -1,0 +1,86 @@
+import * as THREE from 'three';
+
+/** Values every material shares: the clock, and how windy it is. */
+export const shared = { time: { value: 0 }, cheer: { value: 0 } };
+
+// Clouds drift over the sun. Patched into three's own lighting so that every material gets the same shadow.
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+  'getDirectionalLightInfo( directionalLight, directLight );',
+  `getDirectionalLightInfo( directionalLight, directLight );
+  #ifdef CLOUDS
+  { vec3 wp = cameraPosition + ( - vViewPosition ) * mat3( viewMatrix ); directLight.color *= cloud( wp.xz ); }
+  #endif`,
+);
+const CLOUD = `#define CLOUDS
+uniform float uTime;
+float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h21( i ), h21( i + vec2( 1, 0 ) ), f.x ), mix( h21( i + vec2( 0, 1 ) ), h21( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+float cloud( vec2 p ) { p = p / 95. + uTime * vec2( .045, .02 ); float n = vn( p ) * .62 + vn( p * 2.3 + 7. ) * .27 + vn( p * 5.1 ) * .11; return 1. - .62 * smoothstep( .52, .74, n ); }
+`;
+
+type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colour?: string; rough?: string; uniforms?: Record<string, THREE.IUniform> };
+
+/** Adds the clouds, and any extra lines, to one of three's materials. */
+export function live<T extends THREE.MeshStandardMaterial>(mat: T, x: Extra = {}): T {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uTime: shared.time, uCheer: shared.cheer }, x.uniforms);
+    s.fragmentShader = CLOUD + (x.fragmentHead ?? '') + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${x.rough ?? ''}`);
+    s.vertexShader = `uniform float uTime; uniform float uCheer;\n${x.vertexHead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${x.vertex ?? ''}`);
+  };
+  mat.customProgramCacheKey = () => JSON.stringify([x.vertexHead, x.vertex, x.fragmentHead, x.colour, x.rough]);
+  return mat;
+}
+
+export const seeded = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+/** Repeating noise as a pair of textures: brightness, and the bumps that go with it. */
+export function grain(size: number, octaves: [number, number][], seed: number, bump: number) {
+  const rnd = seeded(seed), h = new Float32Array(size * size);
+  for (const [cells, amount] of octaves) {
+    const g = Float32Array.from({ length: cells * cells }, rnd);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const u = (x / size) * cells, v = (y / size) * cells, i = u | 0, j = v | 0; let f = u - i, k = v - j; f = f * f * (3 - 2 * f); k = k * k * (3 - 2 * k);
+      const i1 = (i + 1) % cells, j1 = (j + 1) % cells;
+      h[y * size + x] += amount * ((g[j * cells + i] * (1 - f) + g[j * cells + i1] * f) * (1 - k) + (g[j1 * cells + i] * (1 - f) + g[j1 * cells + i1] * f) * k);
+    }
+  }
+  const c = new Uint8Array(size * size * 4), n = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const p = y * size + x, dx = (h[y * size + ((x + 1) % size)] - h[p]) * bump, dy = (h[((y + 1) % size) * size + x] - h[p]) * bump, l = Math.hypot(dx, dy, 1);
+    c.set([h[p] * 255, h[p] * 255, h[p] * 255, 255], p * 4); n.set([127.5 - (dx / l) * 127, 127.5 - (dy / l) * 127, 127.5 + 127 / l, 255], p * 4);
+  }
+  return [c, n].map((d) => {
+    const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t;
+  });
+}
+
+/** What shiny things reflect: a late-afternoon sky with a bright band and a few soft lights. */
+export function sky(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 32), new THREE.ShaderMaterial({
+    side: THREE.BackSide, uniforms: { sun: { value: sun } },
+    vertexShader: 'varying vec3 p; void main() { p = normalize( position ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }',
+    fragmentShader: `varying vec3 p; uniform vec3 sun; void main() { vec3 d = normalize( p ); float y = d.y;
+      vec3 c = mix( vec3( 1.25, .95, .68 ), vec3( .30, .52, .95 ), smoothstep( .0, .55, y ) );
+      c = mix( c, vec3( .05, .075, .035 ), smoothstep( .02, -.06, y ) );
+      float a = max( dot( d, sun ), 0. ); c += vec3( 1., .72, .4 ) * ( pow( a, 12. ) * 1.2 + pow( a, 400. ) * 30. );
+      c += vec3( 1.6 ) * smoothstep( .1, .0, abs( y - .62 ) ) * smoothstep( .2, .9, sin( atan( d.z, d.x ) * 3. ) );
+      gl_FragColor = vec4( c, 1. ); }`,
+  })));
+  const pm = new THREE.PMREMGenerator(renderer), t = pm.fromScene(scene, 0, 0.1, 100).texture; pm.dispose();
+  return t;
+}
+
+/** The sky you see: hazy at the edge of the world, deeper blue above, with slow streaks of cloud. */
+export function dome(haze: THREE.Color) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(800, 32, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { haze: { value: haze }, uTime: shared.time },
+    vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }',
+    fragmentShader: CLOUD + `varying vec3 p; uniform vec3 haze; void main() { vec3 d = normalize( p ); float y = max( d.y, 0. );
+      vec3 c = mix( haze, vec3( .16, .33, .50 ), smoothstep( .0, .32, y ) ); vec2 q = d.xz / ( y + .16 ) * 1.4 + uTime * .006; float n = vn( q * vec2( 1., 2.4 ) ) * .55 + vn( q * 2.7 ) * .3 + vn( q * 6. ) * .15;
+      c = mix( c, vec3( .95, .88, .76 ), smoothstep( .5, .85, n ) * smoothstep( .03, .2, y ) * .7 ); gl_FragColor = vec4( c, 1. );
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  })); m.renderOrder = -1; m.frustumCulled = false; return m;
+}
