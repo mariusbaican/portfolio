@@ -8,18 +8,20 @@ export class Sound {
   private ctx?: AudioContext; private out!: GainNode; private saws: OscillatorNode[] = []; private engine!: GainNode; private tone!: BiquadFilterNode; private tyre!: GainNode; private squeal!: BiquadFilterNode; private crowd!: GainNode; private on: boolean; private button: HTMLButtonElement;
   constructor(button: HTMLButtonElement, calm: boolean) {
     this.button = button;    let saved: string | null = null; try { saved = localStorage.getItem('sound'); } catch { /* private mode */ } this.on = saved ? saved === 'on' : !calm; this.show();
-    button.addEventListener('click', () => { this.on = !this.on; try { localStorage.setItem('sound', this.on ? 'on' : 'off'); } catch { /* not remembered */ } this.show(); if (this.on) this.wake(); else if (this.ctx) this.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); });
+    button.addEventListener('click', () => { this.on = !this.playing; try { localStorage.setItem('sound', this.on ? 'on' : 'off'); } catch { /* not remembered */ } this.show(); if (this.on) this.wake(); else if (this.ctx) this.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); });
     const first = (e: Event) => { if (!(e.target as Element).closest?.('.sound')) this.wake(); }; for (const t of ['pointerup', 'keydown']) addEventListener(t, first, { passive: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) void this.ctx?.suspend(); else if (this.on) void this.ctx?.resume(); });
     if (this.on && (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive) this.wake();
   }
-  private show() { this.button.setAttribute('aria-pressed', String(this.on)); this.button.title = this.on ? 'Turn sound off' : 'Turn sound on'; }
+  /** The button shows what you hear, not what is wished for: until the browser lets sound start, it reads as off. */
+  private get playing() { return this.on && this.ctx?.state === 'running'; }
+  private show() { this.button.setAttribute('aria-pressed', String(this.playing)); this.button.title = this.playing ? 'Turn sound off' : 'Turn sound on'; }
 
   wake() {
     if (!this.on) return; if (!this.ctx) this.build(); const c = this.ctx!; void c.resume(); this.out.gain.setTargetAtTime(0.5, c.currentTime, 0.08);
   }
   private build() {
-    const c = (this.ctx = new AudioContext()), gain = (v: number, to: AudioNode) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }, filter = (type: BiquadFilterType, f: number, q: number, to: AudioNode) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+    const c = (this.ctx = new AudioContext()); c.onstatechange = () => this.show(); const gain = (v: number, to: AudioNode) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }, filter = (type: BiquadFilterType, f: number, q: number, to: AudioNode) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
     const squash = c.createDynamicsCompressor(); squash.connect(c.destination); this.out = gain(0, squash);
     this.engine = gain(0, this.out); this.tone = filter('lowpass', 900, 0.8, this.engine); const drive = c.createWaveShaper(); drive.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 2.6)); drive.connect(this.tone);
     for (const [type, level] of [['sawtooth', 0.42], ['sawtooth', 0.3], ['square', 0.2], ['triangle', 0.35]] as const) { const o = c.createOscillator(); o.type = type; o.connect(gain(level, drive)); o.start(); this.saws.push(o); }

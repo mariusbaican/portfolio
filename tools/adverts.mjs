@@ -6,12 +6,13 @@ import { chromium } from 'playwright';
 const { icons } = createRequire(import.meta.url)('@iconify-json/logos/icons.json'), local = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 const svg = (n, h, white) => { const { body, width = 256, height = 256 } = icons[n]; const b = white ? body.replace(/fill="(#0{3,6}|#1b1b1f|#17191e|#231f20|#1a1a1a|black|#1f1f1f|#2d3748|currentColor)"/gi, 'fill="#fff"') : body; return `<svg style="height:${h}px;width:${(h * width) / height}px" viewBox="0 0 ${width} ${height}" fill="${white ? '#fff' : '#000'}">${b}</svg>`; };
 const text = (t, css) => `<span style="${css}">${t}</span>`, sans = "font:700 70px/1 'Hanken Grotesk Variable'", W = 1024, H = 112;
+const white = (x) => `<div style="filter:brightness(0) invert(1);display:flex">${x}</div>`;
 export const boards = {
   Supabase: ['#1c1c1c', svg('supabase', 68, true)], Cloudflare: ['#fff', svg('cloudflare', 58)], 'Tailwind CSS': ['#0b1120', svg('tailwindcss', 52, true)],
-  Stripe: ['#635bff', `<div style="filter:brightness(0) invert(1);display:flex">${svg('stripe', 76)}</div>`], TypeScript: ['#3178c6', svg('typescript', 96)],
+  Stripe: ['#635bff', white(svg('stripe', 76))], TypeScript: ['#3178c6', svg('typescript', 96)],
   Astro: ['#17191e', svg('astro', 80, true)], React: ['#23272f', svg('react', 84) + text('React', `${sans};color:#f6f7f9`)], 'React Native': ['#23272f', svg('react', 84) + text('React Native', `${sans};color:#61dafb`), 1],
-  'Next.js': ['#000', svg('nextjs', 64, true)], Expo: ['#fff', svg('expo', 68)], SQLite: ['#fff', svg('sqlite', 96)], MDX: ['#fcb32c', svg('mdx', 70)], Kotlin: ['#fff', svg('kotlin', 62)],
-  Java: ['#fff', svg('java', 98) + text('Java', "font:600 76px/1 'Hanken Grotesk Variable';color:#e76f00")],
+  'Next.js': ['#000', svg('nextjs', 64, true)], Expo: ['#fff', svg('expo', 68)], SQLite: ['#0b6fb0', white(svg('sqlite', 104))], MDX: ['#fcb32c', svg('mdx', 90)], Kotlin: ['#fff', svg('kotlin', 62)],
+  Java: ['#e76f00', white(svg('java', 100)) + text('Java', "font:750 84px/1 'Hanken Grotesk Variable';color:#fff")],
   Pallow: ['#ffd65c', `<img src="data:image/svg+xml;base64,${Buffer.from(local('public/pallow/pallow.svg')).toString('base64')}" style="height:74px">`],
   BrickBot: ['#14160f', `<img src="data:image/svg+xml;base64,${Buffer.from(local('tools/brickbot.svg')).toString('base64')}" style="height:92px">` + text('BrickBot', "font:850 72px/1 'Anybody Variable';font-stretch:125%;color:#ffc21a"), 1],
   POLITEHNICA: ['#1b2f5b', text('POLITEHNICA Bucharest', `${sans};font-size:62px;color:#fff`), 1],

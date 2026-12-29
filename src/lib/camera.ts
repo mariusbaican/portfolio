@@ -38,7 +38,7 @@ export function rest(i: number, wide: boolean): Shot {
   const look = new Vector3(car.x, car.y + 3.2, car.z).addScaledVector(s.inward, wide ? 13.5 : 13); // between the car and the miniature behind it
   const eye = new Vector3(car.x, 0, car.z).addScaledVector(s.ahead, (wide ? 21 : 11) * far).addScaledVector(s.inward, (wide ? -22 : -27) * far);
   eye.y = Math.max(car.y, height(eye.x, eye.z)) + (wide ? 8.5 : 12);
-  return { eye, look, fov: wide ? 40 : 50, side: right ? -1 : 1 };
+  return { eye, look, fov: wide ? 40 : 56, side: right ? -1 : 1 };
 }
 
 export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Shot {

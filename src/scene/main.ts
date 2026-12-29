@@ -23,7 +23,10 @@ async function run() {
   const sound = new Sound($('.sound'), calm), panel = $<HTMLElement>('.start-lights'), lamps = [...panel.querySelectorAll('i')]; let lit = 0, due = 0, allOn = () => {}; const full = new Promise<void>((r) => { allOn = r; });
   const step = (n: number) => { due = n; }, tock = setInterval(() => { if (lit >= due) return; lamps[lit++].classList.add('on'); panel.setAttribute('aria-valuenow', String(lit)); sound.beep(); if (lit === 5) { clearInterval(tock); setTimeout(allOn, 420); } }, 190);
   step(1);
-  const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pictures = new THREE.TextureLoader(), [carModel, treeCol, treeNor, adverts] = await Promise.all([load.loadAsync('/models/car.glb'), pictures.loadAsync('/models/trees.webp'), pictures.loadAsync('/models/trees-n.webp'), pictures.loadAsync('/models/adverts.webp'), document.fonts.load('900 40px "Anybody Variable"'), document.fonts.load('800 40px Gabarito')]);
+  const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pictures = new THREE.TextureLoader(), again = <T>(get: () => Promise<T>) => get().catch(() => new Promise((r) => setTimeout(r, 500)).then(get));
+  // A picture that won't load leaves a plain colour behind; only the car is essential.
+  const picture = (url: string, ...instead: number[]) => again(() => pictures.loadAsync(url)).catch(() => { const t = new THREE.DataTexture(new Uint8Array(instead), 1, 1); t.needsUpdate = true; return t as THREE.Texture; }), font = (f: string) => document.fonts.load(f).catch(() => []);
+  const [carModel, treeCol, treeNor, adverts] = await Promise.all([again(() => load.loadAsync('/models/car.glb')), picture('/models/trees.webp', 0, 0, 0, 0), picture('/models/trees-n.webp', 128, 128, 255, 255), picture('/models/adverts.webp', 32, 48, 79, 255), font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]);
   adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; step(2); await new Promise((r) => setTimeout(r));
 
   const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.6, 0.42, 0.62).normalize();
@@ -37,6 +40,8 @@ async function run() {
   // --- how big things are on this screen
   const sections = [...document.querySelectorAll<HTMLElement>('[data-stop]')]; let stops: Stop[] = [], W = 0, H = 0, wide = true;
   const boardH = BOARD.h, frameBits: THREE.Mesh[] = [];
+  const backArt = document.createElement('canvas'); backArt.width = 1024; backArt.height = 512; { const c = backArt.getContext('2d')!; c.fillStyle = '#FFD65C'; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#20234f'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 250px Gabarito, sans-serif'; c.fillText('Pallow', 512, 262, 940); }
+  const backTex = new THREE.CanvasTexture(backArt); backTex.colorSpace = THREE.SRGBColorSpace; backTex.anisotropy = 8; const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.7 });
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x6f5a44, roughness: 0.85 });
   const measure = () => {
     W = innerWidth; H = innerHeight; wide = W / H > 0.95; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); camera.aspect = W / H; (smoke.points.material as THREE.ShaderMaterial).uniforms.px.value = H * ratio * 0.9;
@@ -45,6 +50,7 @@ async function run() {
     const bw = boardH * (room.el.offsetWidth / room.el.offsetHeight), y = BOARD.y; world.board.scale.set(bw, boardH, 1); world.board.position.set(0, y, 0);
     frameBits.splice(0).forEach((m) => { m.geometry.dispose(); m.removeFromParent(); });
     const bar = (w: number, h: number, d: number, x: number, yy: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat); m.position.set(x, yy, z); m.castShadow = m.receiveShadow = true; world.frame.add(m); frameBits.push(m); };
+    const w2 = Math.min(bw, boardH * 2), rear = new THREE.Mesh(new THREE.PlaneGeometry(w2, w2 / 2), backMat); rear.rotation.y = Math.PI; rear.position.set(0, y, -0.77); world.frame.add(rear); frameBits.push(rear);
     bar(bw + 0.8, boardH + 0.8, 0.7, 0, y, -0.4); for (const x of bw > 14 ? [-bw * 0.36, 0, bw * 0.36] : [-bw * 0.3, bw * 0.3]) { bar(0.6, 6, 0.6, x, 1, -0.6); bar(0.4, y + 2, 0.4, x, y / 2, -4.5); } for (const yy of [y - 5, y + 4]) bar(bw * 0.8, 0.25, 4, 0, yy, -2.5);
   };
   const drawShadows = () => { // everything but the car, once
@@ -52,8 +58,11 @@ async function run() {
     sun.shadow.needsUpdate = true; renderer.render(scene, camera); me.root.visible = true; for (const o of fixed) o.castShadow = false;
   };
   measure(); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth;
-    const i = Math.max(0, stops.findLastIndex((q) => scrollY >= q.from)), next = (j: number) => stops[j + 1]?.from ?? stops[j].from + 1, u = (scrollY - stops[i].from) / (next(i) - stops[i].from);
-    measure(); scrollTo({ top: stops[i].from + u * (next(i) - stops[i].from), behavior: 'instant' }); jump(); drawShadows(); }); // stay at the same place on the lap
+    const was = where(); measure(); back(was); jump(); drawShadows(); }); // stay at the same place on the lap
+  // A place on the lap as a stop and how far on from it, which holds for any window size.
+  const next = (j: number) => stops[j + 1]?.from ?? stops[j].from + 1, where = () => { const i = Math.max(0, stops.findLastIndex((q) => scrollY >= q.from)); return i + Math.min(0.999, (scrollY - stops[i].from) / (next(i) - stops[i].from)); };
+  const back = (at: number) => { const i = clamp(Math.floor(at), 0, stops.length - 1); scrollTo({ top: stops[i].from + (at - i) * (next(i) - stops[i].from), behavior: 'instant' }); };
+  addEventListener('pagehide', () => { try { sessionStorage.lap = scrollY > 40 ? where() : ''; } catch { /* private mode */ } });
 
   // --- scrolling
   let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0, frames = 0; const shown = { side: 0.8 };
@@ -81,7 +90,13 @@ async function run() {
   // --- things to play with
   const ray = new THREE.Raycaster(), hit = (e: PointerEvent | MouseEvent) => { ray.setFromCamera(new THREE.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2), camera); return ray.ray.distanceToPoint(me.root.position) < 2.4; };
   const rev = () => { burn = 1.5; sound.wake(); me.shake = 1; shared.cheer.value = 1; };
-  document.addEventListener('click', (e) => { if (!room.shown && !(e.target as Element).closest('a,button') && hit(e)) rev(); });
+  // On the grid it is a proper start: five lights, then all out, then wheelspin.
+  let starting = false;
+  const start = () => {
+    if (starting) return; if (place_.stop || calm) return rev(); starting = true; sound.wake(); lamps.forEach((l) => l.classList.remove('on')); panel.classList.add('again'); panel.classList.remove('out');
+    lamps.forEach((l, i) => setTimeout(() => { l.classList.add('on'); sound.beep(); }, 350 + i * 420)); setTimeout(() => { panel.classList.add('out'); sound.go(); rev(); starting = false; }, 2900);
+  };
+  document.addEventListener('click', (e) => { if (!room.shown && !(e.target as Element).closest('a,button') && hit(e)) start(); });
   document.addEventListener('pointermove', (e) => { document.body.style.cursor = !room.shown && e.pointerType === 'mouse' && (hit(e) || over(e)) ? 'pointer' : ''; }, { passive: true });
   // Each corner's miniature: hover to aim, click to run it, drag sideways to turn the gears.
   const aim = new THREE.Vector3(); let aimed = false, pull: number | null = null;
@@ -91,7 +106,7 @@ async function run() {
   document.addEventListener('pointermove', (e) => { aimed = !!mini() && e.pointerType === 'mouse'; if (aimed) { hit(e); ray.ray.at(45, aim); } if (pull !== null) { mini()?.turn?.(e.clientX - pull); pull = e.clientX; } }, { passive: true });
   document.addEventListener('click', (e) => { if (!hit(e)) over(e)?.play(); });
   sections.forEach((el, i) => el.querySelector('.play')?.addEventListener('click', () => world.sites[i - 1]?.play()));
-  $('.rev').addEventListener('click', rev);
+  $('.rev').addEventListener('click', start);
 
   // --- the little map
   const dot = $<SVGCircleElement>('.map .dot'), done = [...document.querySelectorAll<SVGPathElement>('.map .done')], bounds = [0, GATES[1], GATES[2], LENGTH], cards = [...document.querySelectorAll<HTMLElement>('.card')];
@@ -143,9 +158,10 @@ async function run() {
     const m = world.sites[place_.stop - 1]; if (m && !calm) m.tick(dt, time, place_.stop === 5 ? (aimed ? aim : me.root.position) : null);
     if (!room.covers) renderer.render(scene, camera);
   };
-  if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }
+  let left = 0; try { if ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type !== 'navigate') left = Number(sessionStorage.lap) || 0; } catch { /* private mode */ }
+  if (left) back(left); else if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }
   jump(); me.s = place(stops, y).s; await renderer.compileAsync(scene, camera); drawShadows(); step(5);
-  await full; requestAnimationFrame((t) => { last = t - 16; frame(t); panel.classList.add('out'); sound.go(); root.classList.add('ready'); setTimeout(() => panel.remove(), 1600); });
+  await full; requestAnimationFrame((t) => { last = t - 16; frame(t); panel.classList.add('out'); sound.go(); root.classList.add('ready'); panel.removeAttribute('role'); panel.setAttribute('aria-hidden', 'true'); });
   if (import.meta.env.DEV) Object.assign(window, { debug: { sound, renderer, me, room, scene, camera, stops, get slow() { return slow; }, get ratio() { return ratio; }, get stop() { return place_; }, get flight() { return flight; } } });
 }
 
