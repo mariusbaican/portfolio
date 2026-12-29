@@ -21,6 +21,6 @@ export function place(stops: Stop[], y: number): Place {
   while (y > stops[i + 1].to) i++;
   const a = stops[i], b = stops[i + 1];
   if (y >= b.from) return { s: b.s, stop: i + 1, k: 1, out: y > (b.from + b.to) / 2 };
-  const u = (y - a.to) / (b.from - a.to), away = b.gate ? 0.3 : 0.4, near = b.gate ? 0.56 : 0.4, out = u < away; // into a new sector: stay behind the car for a while, long enough to pass under its bridge
+  const u = (y - a.to) / (b.from - a.to), away = 0.4, near = b.gate ? 0.56 : 0.4, out = u < away; // into a new sector: stay behind the car for a while, long enough to pass under its bridge
   return { s: a.s + (b.s - a.s) * ride(u), stop: out ? i : i + 1, k: out ? 1 - soft(u / away) : soft(Math.max(0, u - near) / (1 - near)), out };
 }

@@ -53,7 +53,7 @@ async function run() {
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x6f5a44, roughness: 0.85 });
   const measure = () => {
     W = innerWidth; H = innerHeight; wide = W / H > 0.95; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); camera.aspect = W / H; (smoke.points.material as THREE.ShaderMaterial).uniforms.px.value = H * ratio * 0.9;
-    stops = sections.map((el, i) => { const top = el.getBoundingClientRect().top + scrollY; return { s: PLACES[i], from: i ? top : 0, to: top + el.offsetHeight - H, gate: el.classList.contains('opens') }; });
+    stops = sections.map((el, i) => { const top = el.getBoundingClientRect().top + scrollY; return { s: PLACES[i], from: i ? top : 0, to: top + el.offsetHeight - H * (calm || i === sections.length - 1 ? 1 : 1.6) /* the words stay pinned 60vh longer than this, to fade where they are */, gate: el.classList.contains('opens') }; });
     room.measure();
     const bw = boardH * (room.el.offsetWidth / room.el.offsetHeight), y = BOARD.y; world.board.scale.set(bw, boardH, 1); world.board.position.set(0, y, 0);
     frameBits.splice(0).forEach((m) => { m.geometry.dispose(); m.removeFromParent(); });
@@ -78,14 +78,14 @@ async function run() {
   const jump = () => { y = scrollY; me.s = place(stops, y).s; };
   addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pointer = { x: e.clientX / W - 0.5, y: e.clientY / H - 0.5 }; }, { passive: true });
   // Menu links fly there: up over the circuit, across, and down behind the car, so you see where you went.
-  let flight: { t: number; time: number; rise: number; eye: THREE.Vector3; yaw: number; pitch: number; fov: number; side: number; s: number } | null = null;
+  let flight: { t: number; time: number; rise: number; eye: THREE.Vector3; yaw: number; pitch: number; fov: number; side: number; s: number; turn: number; tilt: number; v: THREE.Vector3 } | null = null; const seen = new THREE.Vector3(), speed = new THREE.Vector3();
   const veil = $<HTMLElement>('.veil'), heading = new THREE.Euler(0, 0, 0, 'YXZ');
   const go = (to: number, focus = true) => {
     const land = () => { scrollTo({ top: to ? stops[to].from + 2 : 0, behavior: 'instant' }); if (focus) sections[to].querySelector<HTMLElement>('h2,h1')?.focus({ preventScroll: true }); };
     if (to === place_.stop && place_.k > 0.98) return land();
     if (calm) { veil.classList.add('on'); setTimeout(() => { land(); jump(); veil.classList.remove('on'); }, 220); return; }
     heading.setFromQuaternion(camera.quaternion); const far = camera.position.distanceTo(shoot({ s: PLACES[to], stop: to, k: 1, out: false }, wide).eye);
-    flight = { t: 0, time: clamp(1.1 + far / 330, 1.3, 2.4), rise: clamp(far * 0.3, 8, 95), eye: camera.position.clone(), yaw: heading.y, pitch: heading.x, fov: camera.fov, side: shown.side, s: me.s }; land(); y = scrollY;
+    flight = { t: 0, time: clamp(1.1 + far / 330, 1.3, 2.4), rise: Math.min(far * 0.3, 95), tilt: Math.min(far / 100, 1) * (flight ? 0.1 : 0.22), turn: 0, v: flight ? speed.clone() : new THREE.Vector3(), eye: camera.position.clone(), yaw: heading.y, pitch: heading.x, fov: camera.fov, side: shown.side, s: me.s + Math.round((PLACES[to] - me.s) / LENGTH) * LENGTH }; /* the short way round */ land(); y = scrollY;
   };
   document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
     const to = sections.findIndex((x) => x.id === a.hash.slice(1)); if (to < 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -156,9 +156,9 @@ async function run() {
     const far = eye.length(); eye.applyAxisAngle(THREE.Object3D.DEFAULT_UP, (-look.x * 0.22 + Math.sin(time * 0.23) * 0.02 * k) * sway); eye.y += (look.y * far * 0.09 + Math.sin(time * 0.31) * far * 0.006) * sway;
     camera.position.copy(now.look).add(eye); const buzz = (Math.abs(me.v) / 90) * 0.022 * (1 - k); camera.position.y += Math.sin(time * 37) * buzz; camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 1); camera.lookAt(now.look); camera.fov = lens(now, W / H); shown.side = now.side;
     if (flight) {
-      const e = glide(fly), arc = Math.sin(e * Math.PI); heading.setFromQuaternion(camera.quaternion); const turn = Math.atan2(Math.sin(heading.y - flight.yaw), Math.cos(heading.y - flight.yaw));
-      heading.set(mix(flight.pitch, heading.x, e) - arc * 0.4, flight.yaw + turn * e, 0); camera.quaternion.setFromEuler(heading);
-      camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.fov = mix(flight.fov, camera.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e);
+      const e = glide(fly), arc = Math.sin(e * Math.PI); heading.setFromQuaternion(camera.quaternion); const raw = heading.y - flight.yaw - flight.turn, turn = (flight.turn += Math.atan2(Math.sin(raw), Math.cos(raw))); // keeps turning the way it began, even past half a circle
+      heading.set(mix(flight.pitch, heading.x, e) - arc * flight.tilt, flight.yaw + turn * e, 0); camera.quaternion.setFromEuler(heading);
+      camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.position.addScaledVector(flight.v, flight.time * fly * (1 - fly) ** 3); /* carries on from a flight it interrupts */ camera.fov = mix(flight.fov, camera.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e);
     }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
     camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.3 * Math.abs(shown.side) - 0.1), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
@@ -173,6 +173,7 @@ async function run() {
     root.dataset.lap = String(sectorAt(me.s));
     const sector = sections[place_.stop].dataset.sector ?? ''; if (sector !== shownSector) { shownSector = sector; navLinks.forEach((a) => (a.dataset.sector === sector ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); }
     const m = world.sites[place_.stop - 1]; if (m && !calm) m.tick(dt, time, place_.stop === 5 ? (aimed ? aim : me.root.position) : null);
+    speed.subVectors(camera.position, seen).divideScalar(dt); seen.copy(camera.position);
     if (!room.covers) renderer.render(scene, camera);
   };
   let left = 0; try { if ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type !== 'navigate') left = Number(sessionStorage.lap) || 0; } catch { /* private mode */ }

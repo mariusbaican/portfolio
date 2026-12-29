@@ -63,9 +63,10 @@ html:not(.three) .sound, html:not(.three) .start-lights { display: none; }
 
 main { position: relative; z-index: 2; pointer-events: none; }
 main a, main button { pointer-events: auto; }
-.three .stop { margin-top: var(--leg); height: 170vh; }
-.three .stop.opens { margin-top: calc(var(--leg) + 110vh); }
-.three .stop.first { margin-top: 0; height: 130vh; } .three .stop.last { height: 100vh; }
+/* the last 60vh of each stop lies over the next leg, so the words can fade before they let go (see `to` in main.ts) */
+.three .stop { margin-top: calc(var(--leg) - 60vh); height: 230vh; }
+.three .stop.opens { margin-top: calc(var(--leg) + 50vh); }
+.three .stop.first { margin-top: 0; height: 190vh; } .three .stop.last { height: 100vh; }
 .hold { position: sticky; top: 0; min-height: 100vh; display: flex; align-items: center; padding: 96px var(--edge) 64px; }
 .words { width: min(37vw, 740px); text-shadow: 0 0 3px #0d1608b0, 0 1px 16px #0d1608; } .words .links a { text-shadow: none; }
 .three .flip .hold { justify-content: flex-end; } .three:has(.flip.here) body::before { transform: scaleX(-1); }
@@ -133,4 +134,4 @@ html:not(.three) .cards { display: none; }
 html:not(.three) .nav { position: absolute; }
 html.plain .poster { display: block; position: absolute; visibility: visible; height: 100vh; } .plain .poster::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0d1608c0, #0d1608a0 52px, #0d160838 98px, #0d160800 130px), linear-gradient(90deg, #0d1608c8, #0d1608b8 18%, #0d160890 32%, #0d160850 44%, #0d16081c 54%, #0d160800 64%); } .plain .poster img { height: 100%; } html:not(.three) .words { width: min(100%, 640px); } html:not(.three) .hold { min-height: 0; padding-block: 72px; position: static; } html:not(.three) .flat .hold { padding: 0; } .plain .first .hold { min-height: 100vh; padding-top: 110px; } @media (max-aspect-ratio: 95/100) { .plain .poster::after { background: linear-gradient(#16200e00 26%, #16200ed9 57%); } }
 html:not(.three) .play { display: none; }
-@media (prefers-reduced-motion: reduce) { :root { --leg: 0vh; } .three .stop.opens { margin-top: 0; } .three .stop { height: 150vh; } .play { display: none !important; } *, ::before { transition-duration: .01s !important; transition-delay: 0s !important; } }
+@media (prefers-reduced-motion: reduce) { :root { --leg: 0vh; } .three .stop, .three .stop.opens { margin-top: 0; } .three .stop { height: 150vh; } .three .stop.first { height: 130vh; } .play { display: none !important; } *, ::before { transition-duration: .01s !important; transition-delay: 0s !important; } }
