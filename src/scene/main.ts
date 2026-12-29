@@ -37,13 +37,14 @@ async function run() {
   const treeCol = picture('/models/trees.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), car = again(() => file('/models/car.glb').then((r) => r.arrayBuffer()).then((b) => load.parseAsync(b, ''))); car.catch(() => {}); // awaited below
   const scan = (name: string, grey: number) => { const map = picture(`/surfaces/${name}.webp`, grey, grey, grey, 255), bumps = picture(`/surfaces/${name}-n.webp`, 128, 128, 255, 255); map.colorSpace = THREE.SRGBColorSpace; for (const t of [map, bumps]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; } return { map, bumps }; };
   const surface = { asphalt: scan('asphalt', 33), grass: scan('grass', 96), gravel: scan('gravel', 133) };
+  const leaves = small ? null : picture('/models/foliage.webp', 128, 128, 128, 0), solid = small ? null : again(() => file('/models/near-trees.bin').then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())).catch(() => null); // without it, the flat trees stay
   adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
 
   const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.66, 0.34, 0.60).normalize();
   const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
   scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.5;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
-  const world = buildWorld(surface, treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
+  const world = buildWorld(surface, treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); arriving.push((async () => { const f = await solid; if (f && leaves) world.plant(f, leaves); })()); step(3); await new Promise((r) => setTimeout(r));
   const me = new Car((await car).scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 

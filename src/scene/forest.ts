@@ -1,7 +1,7 @@
-/** Thousands of trees in one draw call. Each is a flat card showing photographs of a detailed tree (tools/trees.py)
+/** The far trees: thousands in one draw call. Each is a flat card showing photographs of a detailed tree (tools/trees.py)
  *  from whichever side the camera is on, relit by the scene's own sun. */
 import * as THREE from 'three';
-import { CLOUD, shared } from './look';
+import { CLOUD, live, shared } from './look';
 
 export type Spot = { x: number; y: number; z: number; r: number; kind: number }; // kind: 0 oak, 1 ash, 2 poplar, 3 pine
 
@@ -44,7 +44,31 @@ export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, su
       #include <colorspace_fragment>
     }`,
   });
-  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = true;
+  const mesh: THREE.Mesh<THREE.InstancedBufferGeometry> = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = true;
   mesh.customDepthMaterial = new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, vertexShader: `uniform vec3 uSun; ${CARD} void main() { gl_Position = projectionMatrix * viewMatrix * card( uSun ); }`, fragmentShader: `${PICK} void main() { if ( texture2D( uCol, vCell.xy + vUv / 8. ).a < .4 ) discard; gl_FragColor = vec4( 1. ); }` });
   return mesh;
+}
+
+/** The near trees: real trunks, limbs and leaf cards you can see round and through (tools/foliage.py), in one mesh per kind and part of the lap. */
+export function grove(spots: Spot[], file: ArrayBuffer, leaves: THREE.Texture) {
+  leaves.anisotropy = 4; const group = new THREE.Group(), kinds: THREE.BufferGeometry[] = [];
+  for (let o = 0; o < file.byteLength;) {
+    const [n, m] = new Uint32Array(file, o, 2), g = new THREE.BufferGeometry(); o += 8; const take = <T>(A: new (b: ArrayBuffer, o: number, n: number) => T, each: number, bytes: number) => { const a = new A(file, o, n * each); o += n * bytes; return a; };
+    g.setAttribute('position', new THREE.BufferAttribute(take(Int16Array, 4, 8), 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(take(Int8Array, 4, 4), 4, true)); g.setAttribute('color', new THREE.BufferAttribute(take(Uint8Array, 4, 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(take(Uint16Array, 2, 4), 2, true));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(file, o, m), 1)); o += m * 2 + (m % 2) * 2; kinds.push(g);
+  }
+  // Both colours are stored as square roots; the leaves keep their own direction on both sides, and let the sun through.
+  const mat = live(new THREE.MeshStandardMaterial({ map: leaves, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.32, alphaToCoverage: true }), {
+    vertex: 'transformed.x += ( sin( uTime * 1.2 + instanceMatrix[ 3 ].x * .07 ) * .6 + sin( uTime * 2.9 + instanceMatrix[ 3 ].z * .3 + position.z * 9. ) * .25 ) * position.y * position.y * .026;',
+    fragmentHead: '#undef DOUBLE_SIDED',
+    colour: 'diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * 4. * vColor.rgb * vColor.rgb * vec3( .82, 1.1, .8 ); { vec2 q = fwidth( vMapUv ) * 1024.; diffuseColor.a *= 1. + .1 * max( log2( max( q.x, q.y ) ), 0. ); } /* or crowns thin out with distance */',
+    light: 'reflectedLight.directSpecular *= .12; reflectedLight.indirectSpecular *= .12; if ( vMapUv.x < .5 || vMapUv.y > .5 ) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[ 0 ].color * RECIPROCAL_PI * .55 * pow( max( dot( - geometryViewDir, directionalLights[ 0 ].direction ), 0. ), 3. );',
+  });
+  const lots = new Map<number, Spot[]>(); for (const s of spots) { const k = s.kind * 8 + Math.floor((Math.atan2(s.z, s.x) / Math.PI + 1) * 3.999); lots.set(k, [...(lots.get(k) ?? []), s]); }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
+  for (const [k, lot] of lots) {
+    const mesh = new THREE.InstancedMesh(kinds[k >> 3], mat, lot.length); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
+    lot.forEach((s, i) => { const n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, n * Math.PI * 2), new THREE.Vector3().setScalar(s.r * 12))); mesh.setColorAt(i, tint.setScalar(0.9 + ((n * 7919) % 1) * 0.22)); });
+  }
+  return group;
 }

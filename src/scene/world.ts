@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, LENGTH, LINE, STOP_AT, at, curve, height, sectorAt, pitWall } from '../lib/track';
 import { PALLOW, PLACES, SITES, shoot } from '../lib/camera';
 import { place } from '../lib/timeline';
-import { forest, type Spot } from './forest';
+import { forest, grove, type Spot } from './forest';
 import { minis, type Mini } from './sites';
 import { live, seeded } from './look';
 import { AREA, SECTOR_COLOURS, blades, furniture, zones } from './verge';
@@ -41,7 +41,7 @@ const rod = (a: number[], b: number[], r = 0.12) => {
 const plain = (g: THREE.BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 const solid = (parts: THREE.BufferGeometry[], mat: THREE.Material) => { const m = new THREE.Mesh(mergeGeometries(parts.map(plain)), mat); m.castShadow = m.receiveShadow = true; return m; };
 
-export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; /** For slow graphics chips: no blades of grass, and the simple crowd at any distance. */ lighten: () => void; blades: THREE.Mesh };
+export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; /** Swaps the flat trees nearest the road for solid ones. */ plant: (file: ArrayBuffer, leaves: THREE.Texture) => void; /** For slow graphics chips: no blades of grass, flat trees, and the simple crowd at any distance. */ lighten: () => void; blades: THREE.Mesh };
 
 /** Scanned surfaces, colour and bumps, from tools/surfaces.mjs. */
 export type Surfaces = Record<'asphalt' | 'grass' | 'gravel', { map: THREE.Texture; bumps: THREE.Texture }>;
@@ -174,12 +174,13 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
   const kept = new Set<number>(), cell = (x: number, z: number) => Math.floor(x / 4 + 500) * 1000 + Math.floor(z / 4 + 500), keep = (x: number, z: number, r: number) => { for (let a = -r; a <= r; a += 4) for (let b = -r; b <= r; b += 4) if (a * a + b * b <= r * r) kept.add(cell(x + a, z + b)); };
   const way = PLACES.map((s, i) => ({ s, from: i * 2760, to: i * 2760 + 690 })), dir = new THREE.Vector3();
   for (let y = 0; y < way[way.length - 1].from; y += 30) { const p = place(way, y), v = shoot(p, wide), reach = v.eye.distanceTo(v.look) * (p.stop === PALLOW ? 1 : 0.9); dir.subVectors(v.look, v.eye).normalize(); for (let d = 0; d < reach; d += 8) keep(v.eye.x + dir.x * d, v.eye.z + dir.z * d, 8 + d * 0.12); }
-  for (let i = 0; i < LENGTH; i += 4) { const p = at(i); keep(p.x, p.z, 20); for (const side of [-1, 1]) { const w = side * wallAt(side, i); keep(p.x - p.dz * w, p.z + p.dx * w, 7); } }
+  for (let i = 0; i < LENGTH; i += 4) { const p = at(i); keep(p.x, p.z, 20); for (const side of [-1, 1]) { const w = side * wallAt(side, i); keep(p.x - p.dz * w, p.z + p.dx * w, 5); } }
   SITES.forEach((q) => keep(q.x, q.z, 26)); for (let x = -120; x <= 130; x += 8) for (let z = -44; z <= 24; z += 8) kept.add(cell(line.x + x, line.z + z)), keep(line.x + x, line.z + z, 8);
   const spots: Spot[] = [], step = small ? 8.2 : 6.2, wood = (x: number, z: number) => Math.sin(x / 41) + Math.sin(z / 37 + 2) + Math.sin((x - z) / 67) + 0.5 * Math.sin((x + 2 * z) / 23);
+  const lap = Array.from({ length: Math.floor(LENGTH / 8) }, (_, i) => at(i * 8)), off = (s: { x: number; z: number }) => lap.reduce((d, p) => Math.min(d, Math.hypot(p.x - s.x, p.z - s.z)), 1e9);
   for (let gx = -560; gx < 560; gx += step) for (let gz = -470; gz < 470; gz += step) {
     const x = gx + rnd() * step, z = gz + rnd() * step, chance = rnd(), out = Math.hypot(x * 0.86, z * 1.25), w = wood(x, z);
-    if (kept.has(cell(x, z)) || (out < 290 ? w < 0.35 + chance * 1.2 : chance > 0.86 || w < -1.1)) continue;
+    if (kept.has(cell(x, z)) || (out < 290 ? w < (off({ x, z }) < 42 ? -0.5 : 0.35) + chance * 1.2 : chance > 0.86 || w < -1.1)) continue;
     const r = 0.8 + rnd() * 0.55, belt = Math.sin(x / 71 + z / 53) + Math.sin((x - 2 * z) / 97) * 0.7; spots.push({ x, y: height(x, z) - 0.15, z, r, kind: belt > 0.55 ? 3 : belt < -0.95 ? 2 : rnd() < 0.34 ? 1 : 0 });
     if (out < 330) dab(x, z, 4.2 * r, 0.5);
   }
@@ -188,7 +189,9 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
   const clear = (x: number, z: number, tall: number) => { const top = height(x, z) + tall + 1.2; return !lens.some((e) => e.y < top && Math.hypot(e.x - x, e.z - z) < 7) && !SITES.some((q) => Math.hypot(q.x - x, q.z - z) < 21); };
   group.add(furniture({ clear, straight, loose, wallAt, small, adverts }));
   zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], bed, wallAt); const turfBlades = blades(zoneTex.value, small ? 9000 : 26000); group.add(turfBlades);
-  shadeTex.needsUpdate = true; group.add(forest(spots, treeCol, treeNor, sun, fog));
-  return { group, board, frame, sites, blades: turfBlades, lighten: () => { turfBlades.visible = false; for (const c of crowds) c.levels[1].distance = 0; } };
+  shadeTex.needsUpdate = true;
+  const closest = small ? [] : spots.map((s) => ({ s, d: off(s) })).filter((q) => q.d < 70).sort((a, b) => a.d - b.d).slice(0, 220).map((q) => q.s), close = new Set(closest), cards = forest([...spots.filter((s) => !close.has(s)), ...closest], treeCol, treeNor, sun, fog); let trunks: THREE.Group | null = null; group.add(cards);
+  const plant = (file: ArrayBuffer, leaves: THREE.Texture) => { trunks = grove(closest, file, leaves); group.add(trunks); cards.geometry.instanceCount = spots.length - closest.length; };
+  return { group, board, frame, sites, blades: turfBlades, plant, lighten: () => { turfBlades.visible = false; if (trunks) { trunks.visible = false; cards.geometry.instanceCount = spots.length; } for (const c of crowds) c.levels[1].distance = 0; } };
 }
 
