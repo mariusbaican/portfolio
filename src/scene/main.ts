@@ -45,7 +45,7 @@ async function run() {
   scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.5;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
   const world = buildWorld(surface, treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); arriving.push((async () => { const f = await solid; if (f && leaves) world.plant(f, leaves); })()); step(3); await new Promise((r) => setTimeout(r));
-  const me = new Car((await car).scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
+  const model = (await car).scene; world.sites[3]?.guest?.(new Car(model.clone(true), { base: 0xf4d200, flash: 0x0d0e11, dark: 0x0d0e11, helmet: 0xe6e3da })); const me = new Car(model), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 
   // --- how big things are on this screen
@@ -117,8 +117,9 @@ async function run() {
   const over = (e: PointerEvent | MouseEvent) => { const m = mini(); if (!m || (e.target as Element).closest('a,button')) return null; hit(e); return ray.ray.distanceToPoint(tmp.copy(m.group.position).setY(m.group.position.y + 5)) < 11 ? m : null; };
   document.addEventListener('pointerdown', (e) => { if (over(e)?.turn) pull = e.clientX; }); addEventListener('pointerup', () => { pull = null; }); addEventListener('pointercancel', () => { pull = null; });
   document.addEventListener('pointermove', (e) => { aimed = !!mini() && e.pointerType === 'mouse'; if (aimed) { hit(e); ray.ray.at(45, aim); } if (pull !== null) { mini()?.turn?.(e.clientX - pull); pull = e.clientX; } }, { passive: true });
-  document.addEventListener('click', (e) => { if (!hit(e)) over(e)?.play(); });
-  sections.forEach((el, i) => el.querySelector('.play')?.addEventListener('click', () => world.sites[i - 1]?.play()));
+  const play = (i: number) => { const next = world.sites[i]?.play(); if (next) sections[i + 1].querySelector('.play')!.textContent = next; };
+  document.addEventListener('click', (e) => { const m = !hit(e) && over(e); if (m) play(world.sites.indexOf(m)); });
+  sections.forEach((el, i) => el.querySelector('.play')?.addEventListener('click', () => play(i - 1)));
   $('.rev').addEventListener('click', start);
 
   // --- the little map
@@ -170,7 +171,7 @@ async function run() {
 
     room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', (place_.stop === PALLOW ? 0 : words).toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
     const current = words > (place_.out ? 0.985 : 0.55) ? place_.stop : -1;
-    if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (!calm && current > 0) world.sites[current - 1]?.play(); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
+    if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (!calm && current > 0) play(current - 1); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
     // The sector's title, while the car goes under its bridge. Backing up brings back the sector before.
     const gate = flight || calm || k > 0.6 ? -1 : GATES.findIndex((g) => me.s > g - 58 && me.s < g + 34), name = gate < 0 ? -1 : me.v < -4 || (shownCard === gate - 1 && me.v < 1) ? gate - 1 : gate; if (name !== shownCard) { shownCard = name; cards.forEach((c, i) => c.classList.toggle('on', i === name)); }
     root.dataset.lap = String(sectorAt(me.s));

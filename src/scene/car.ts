@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { height, line, lineCurve } from '../lib/track';
 import { live, shared } from './look';
 
-const PAINT = { base: 0xf3efe4, flash: 0xd21f04, dark: 0x101216, helmet: 0xffc21a };
+export const PAINT = { base: 0xf3efe4, flash: 0xd21f04, dark: 0x101216, helmet: 0xffc21a };
 
 const letters = () => {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d')!;
@@ -23,8 +23,7 @@ export class Car {
   private turn = 0;
   private lamp: THREE.MeshStandardMaterial;
 
-  constructor(m: THREE.Group) {
-    const livery = PAINT;
+  constructor(m: THREE.Group, livery = PAINT) {
     mark ??= letters();
     const carbonMap = new THREE.DataTexture(weave, 4, 4); carbonMap.wrapS = carbonMap.wrapT = THREE.RepeatWrapping; carbonMap.needsUpdate = true;
     const paint = shaded(new THREE.MeshPhysicalMaterial({ roughness: 0.38, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.1 }), {

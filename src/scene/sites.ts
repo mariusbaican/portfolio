@@ -1,35 +1,46 @@
 /** The miniature inside each corner. All are drawn in code, a few draw calls each, facing the camera along +z on a 28 by 25 metre base.
  *  `play` starts what a corner does; it also runs once by itself when you arrive. */
 import * as THREE from 'three';
+import type { Car } from './car';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { grounded, live, seeded } from './look';
 
-export type Mini = { group: THREE.Group; play: () => void; tick: (dt: number, time: number, aim: THREE.Vector3 | null) => void; turn?: (dx: number) => void };
+export type Mini = { group: THREE.Group; /** Runs the toy; may answer with what its button should say next. */ play: () => string | void; /** The car that stands in the pit box, once it has loaded. */ guest?: (car: Car) => void; tick: (dt: number, time: number, aim: THREE.Vector3 | null) => void; turn?: (dx: number) => void };
 const C = { wall: 0xefe9dc, stone: 0xd8cbb2, warm: 0xd9cdb6, brick: 0x8a3a26, roof: 0x3a3f47, steel: 0x7c838c, dark: 0x1c1f24, red: 0xd92a0c, sun: 0xffb912, navy: 0x20304f, blue: 0x3f74ad, slab: 0xaaa69b, pave: 0x8d8a82, wood: 0x9b6b3e, green: 0x3c5a26, white: 0xf6f2e8 };
 /** BrickBot's own colours, from the website's theme (#ffec17, black and #f4f1e8), for the four corners that are BrickBot work. The paint is mixed deeper and cooler than that: the low sun bleaches yellow to cream and turns black brown. */
 const BRICKBOT: typeof C = { ...C, wall: 0x1a1d24, brick: 0xf4da00, roof: 0x0b0c0f, dark: 0x07080a, red: 0xf4da00, sun: 0xf4da00, navy: 0x0b0c0f, blue: 0xe6e3da, white: 0xe6e3da };
 const clamp = THREE.MathUtils.clamp, ease = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, up = new THREE.Vector3(0, 1, 0);
 
 type G = THREE.BufferGeometry;
-const tint = (g: G, color: number) => { const n = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) c.toArray(a, i); n.setAttribute('color', new THREE.BufferAttribute(a, 3)); n.deleteAttribute('uv'); return n; };
+const tint = (g: G, color: number) => { const n = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) c.toArray(a, i); n.setAttribute('color', new THREE.BufferAttribute(a, 3)); n.setAttribute('skin', new THREE.BufferAttribute(new Float32Array(a.length / 3), 1)); n.deleteAttribute('uv'); return n; };
+/** Folded metal sheets, the way pit buildings and workshops are clad. */
+const clad = (g: G) => { (g.attributes.skin.array as Float32Array).fill(1); return g; };
 const box = (color: number, w: number, h: number, d: number, x = 0, y = 0, z = 0, ry = 0) => { const r = Math.min(0.07, w / 3, h / 3, d / 3), g = Math.min(w, h, d) > 0.3 ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d); g.rotateY(ry); g.translate(x, y + h / 2, z); return tint(g, color); };
 const tube = (color: number, r: number, h: number, x = 0, y = 0, z = 0, axis: 'x' | 'y' | 'z' = 'y', sides = 20, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, h, sides); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); g.translate(x, y + (axis === 'y' ? h / 2 : 0), z); return tint(g, color); };
 const bar = (color: number, a: number[], b: number[], r = 0.08) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), g = new THREE.CylinderGeometry(r, r, p.distanceTo(q), 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, q.clone().sub(p).normalize())); g.translate(...p.add(q).multiplyScalar(0.5).toArray()); return tint(g, color); };
 /** Painted walls are never one flat colour: slight blotches, dirt near the ground, and courses of brick on the brick ones. */
 const mat = grounded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }), {
-  vertexHead: 'varying vec3 vP; varying vec3 vO;', vertex: 'vP = position; vO = normal;', fragmentHead: 'varying vec3 vP; varying vec3 vO;',
-  colour: `{ vec3 a = abs( vO ); vec2 w = a.y > .6 ? vP.xz : a.x > .6 ? vP.zy : vP.xy; diffuseColor.rgb *= .86 + .2 * vn( w * .9 ) + .1 * vn( w * 5. ); if ( a.y < .6 ) diffuseColor.rgb *= mix( .7, 1., smoothstep( .1, 1.3, vP.y + .5 * vn( w * 1.7 ) ) );
+  vertexHead: 'attribute float skin; varying float vSkin; varying vec3 vT; varying vec3 vP; varying vec3 vO;', vertex: 'vP = position; vO = normal; vSkin = skin; vT = normalMatrix * ( abs( normal.x ) > .6 ? vec3( 0., 0., 1. ) : vec3( 1., 0., 0. ) );', fragmentHead: 'varying float vSkin; varying vec3 vT; varying vec3 vP; varying vec3 vO; float rib; float fold( float u ) { float f = fract( u ), s = fwidth( u ); return ( smoothstep( .0, .1, f ) * ( 1. - smoothstep( .1, .2, f ) ) - smoothstep( .5, .6, f ) * ( 1. - smoothstep( .6, .7, f ) ) ) * ( 1. - smoothstep( .12, .5, s ) ); }',
+  bumps: 'normal = normalize( normal - normalize( vT ) * rib * .75 );',
+  colour: `{ vec3 a = abs( vO ); vec2 w = a.y > .6 ? vP.xz : a.x > .6 ? vP.zy : vP.xy; rib = vSkin > .5 && a.y < .6 ? fold( w.x / .34 ) : 0.; diffuseColor.rgb *= 1. - .35 * abs( rib ); if ( vSkin > .5 && a.y < .6 ) { float j = abs( fract( w.y / 2.6 ) - .5 ) * 2.6, s = fwidth( w.y ); diffuseColor.rgb *= 1. - .45 * smoothstep( 1.28 - s, 1.29, j ); } diffuseColor.rgb *= .86 + .2 * vn( w * .9 ) + .1 * vn( w * 5. ); if ( a.y < .6 ) diffuseColor.rgb *= mix( .7, 1., smoothstep( .1, 1.3, vP.y + .5 * vn( w * 1.7 ) ) );
     if ( a.y < .6 && vColor.r > .18 && vColor.r < .32 && vColor.r > vColor.g * 4. ) { vec2 b = w / vec2( .62, .21 ); b.x += .5 * mod( floor( b.y ), 2. ); vec2 f = fract( b ), t = fwidth( b ); float joint = max( step( f.x, .06 ), step( f.y, .14 ) ), seen = 1. - smoothstep( .25, .8, max( t.x, t.y ) );
       diffuseColor.rgb = mix( diffuseColor.rgb * mix( 1., .72 + .5 * h21( floor( b ) ), seen ), vec3( .30, .25, .21 ), joint * seen * .55 ); } }`,
 }), shiny = grounded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.35 }));
-const glassMat = live(new THREE.MeshStandardMaterial({ color: 0x1d2a33, roughness: 0.12, metalness: 0.55, envMapIntensity: 1.5 }));
+/** Rooms behind the glass, without building any: the line of sight is followed into a box-shaped room until it meets a wall. `on` lights them all. */
+const rooms = (on: number, tall = 2.9, wide = 3.2) => { const lit = { value: on }, m = live(new THREE.MeshStandardMaterial({ color: 0x0b1014, roughness: 0.08, metalness: 0.25, envMapIntensity: 1.3 }), { uniforms: { uOn: lit },
+  vertexHead: 'varying vec3 vP; varying vec3 vO; varying vec3 vE;', vertex: 'vP = position; vO = normal; vE = ( inverse( modelMatrix ) * vec4( cameraPosition, 1. ) ).xyz;', fragmentHead: 'varying vec3 vP; varying vec3 vO; varying vec3 vE; uniform float uOn;',
+  colour: `if ( abs( vO.y ) < .5 ) { vec3 n = normalize( vO ), d = normalize( vP - vE ), u = vec3( n.z, 0., - n.x ), size = vec3( ${wide.toFixed(2)}, ${tall.toFixed(2)}, 4.5 ), q = vec3( dot( vP, u ), vP.y - .15, 0. ) / size, r = vec3( dot( d, u ), d.y, - dot( d, n ) ) / size; r += vec3( lessThan( abs( r ), vec3( 1e-4 ) ) ) * 1e-4;
+    vec2 f = fract( q.xy ), t2 = ( step( 0., r.xy ) - f ) / r.xy; float tz = 1. / max( r.z, 1e-3 ), t = min( min( t2.x, t2.y ), tz ); vec3 h = vec3( f, 0. ) + r * t; float id = h21( floor( q.xy ) + 3.7 );
+    vec3 c = t == tz ? mix( vec3( .50, .46, .40 ), vec3( .16, .15, .15 ), step( .5, id ) * step( .12, h.x ) * step( h.x, .62 ) * step( .12, h.y ) * step( h.y, .7 ) * step( .12, fract( h.y * 6. ) ) ) : t == t2.x ? vec3( .42, .39, .35 ) : r.y < 0. ? vec3( .15, .13, .12 ) : vec3( .5 ) + 2.6 * step( abs( h.x - .5 ), .09 ) * step( abs( fract( h.z * 2. ) - .5 ), .32 );
+    float lamp = max( step( .45, id ), min( uOn, 1. ) ); c *= mix( .10, .55 + .75 * h.y, lamp ) * ( 1. - .35 * h.z ); totalEmissiveRadiance += c * ( .55 + uOn ); }` }); return Object.assign(m, { lit }); };
+const glassMat = rooms(0), litMat = live(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { colour: 'totalEmissiveRadiance += diffuseColor.rgb * .28;' });
 const glow = (color: number, on = 0) => live(new THREE.MeshStandardMaterial({ color: 0x15120e, emissive: color, emissiveIntensity: on, roughness: 0.4 }));
 const make = (parts: G[], m: THREE.Material = mat) => { const o = new THREE.Mesh(mergeGeometries(parts), m); o.castShadow = o.receiveShadow = true; return o; };
 /** Moves every frame, so it must not be in the shadow map that is drawn once. */
 const moving = <T extends THREE.Object3D>(o: T) => { o.traverse((x) => { x.castShadow = false; }); return o; };
 /** A row of windows on a wall that faces +z: the glass goes one way, the frames the other. */
-const windows = (glass: G[], solid: G[], x: number, y: number, z: number, w: number, h: number, cols: number, rows: number, ww = 1.1, wh = 1.5) => { for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const cx = x - w / 2 + (w * (i + 0.5)) / cols, cy = y + (h * (j + 0.5)) / rows - wh / 2; glass.push(box(0, ww, wh, 0.08, cx, cy, z + 0.02)); solid.push(box(C.white, ww + 0.3, 0.14, 0.28, cx, cy - 0.14, z + 0.06), box(C.white, 0.08, wh, 0.12, cx, cy, z + 0.05)); } };
+const windows = (glass: G[], solid: G[], x: number, y: number, z: number, w: number, h: number, cols: number, rows: number, ww = 1.1, wh = 1.5) => { for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const cx = x - w / 2 + (w * (i + 0.5)) / cols, cy = y + (h * (j + 0.5)) / rows - wh / 2; glass.push(box(0, ww, wh, 0.06, cx, cy, z)); solid.push(box(C.white, ww + 0.34, 0.1, 0.3, cx, cy - 0.16, z + 0.08), box(C.dark, ww + 0.16, 0.08, 0.16, cx, cy - 0.06, z + 0.04), box(C.dark, ww + 0.16, 0.08, 0.16, cx, cy + wh - 0.02, z + 0.04), ...[-ww / 2 - 0.04, 0, ww / 2 + 0.04].map((k) => box(C.dark, 0.08, wh, k ? 0.16 : 0.1, cx + k, cy, z + 0.04))); } };
 const SKIN = [0xf0c7a4, 0xd9a37a, 0xb57a50, 0x7d4e30], HAIR = [0x17110d, 0x3a2417, 0x6b4526, 0xa8793f], TROUSERS = [0x232936, 0x3a4250, 0x4a4238, 0x2c2f33];
 const limb = (color: number, a: number[], b: number[], r: number, r2 = r) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), g = new THREE.CylinderGeometry(r2, r, p.distanceTo(q), 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, q.clone().sub(p).normalize())); g.translate(...p.add(q).multiplyScalar(0.5).toArray()); return tint(g, color); };
 /** Small figures, 1.8 m tall, each turned its own way: standing, hands on hips, waving or pointing. */
@@ -54,19 +65,33 @@ const logos = (w: number, h: number, px: number, ...files: string[]) => { const 
 const type = (c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center', max?: number) => { c.font = `850 ${size}px "Anybody Variable", sans-serif`; c.textAlign = align; c.textBaseline = 'middle'; c.fillStyle = color; c.fillText(text, x, y, max); };
 const base = (solid: G[]) => { solid.push(box(C.slab, 28.5, 4.5, 25, 0, -4.35, 0) /* deep, so it reads as a retaining wall where the ground falls away */, box(C.pave, 26.5, 0.06, 23, 0, 0.14, 0)); for (let i = -12; i <= 12; i += 4) solid.push(box(C.slab, 0.07, 0.02, 23, i, 0.195, 0)); };
 
+/** Draws on a wall as if it faced you, then turns it to stand at x, z. */
+const facing = (solid: G[], glass: G[], turn: number, x: number, z: number, draw: (s: G[], g: G[]) => void) => { const s: G[] = [], g: G[] = []; draw(s, g); for (const [from, to] of [[s, solid], [g, glass]]) for (const k of from) { k.rotateY(turn); k.translate(x, 0, z); to.push(k); } };
+/** What stands on a flat roof: a parapet round it, cooling units with fans, a duct, vents and a rail. */
+const roof = (s: G[], x: number, y: number, z: number, w: number, d: number, edge: number, seed = 1) => {
+  for (const e of [-1, 1]) s.push(box(edge, w + 0.36, 0.62, 0.22, x, y - 0.12, z + e * (d / 2 + 0.07)), box(edge, 0.22, 0.62, d + 0.36, x + e * (w / 2 + 0.07), y - 0.12, z)); s.push(box(0x3a3d42, w - 0.1, 0.1, d - 0.1, x, y, z));
+  const r = seeded(seed), n = Math.max(1, Math.round(w / 6)); for (let i = 0; i < n; i++) { const a = x - w / 2 + (w * (i + 0.5)) / n + (r() - 0.5), b = z + (r() - 0.5) * d * 0.4; s.push(box(0xb4b8bb, 1.7, 0.95, 1.15, a, y + 0.2, b), box(C.dark, 1.5, 0.6, 0.04, a, y + 0.36, b + 0.59), tube(C.dark, 0.4, 0.08, a, y + 1.13, b), tube(C.steel, 0.12, 0.1, a, y + 1.17, b), box(0x9a9ea2, 0.4, 0.34, d * 0.32, a + 1.15, y + 0.12, b - 0.2), tube(C.steel, 0.1, 0.8, a - 1.3, y, b + 0.3), tube(C.steel, 0.17, 0.1, a - 1.3, y + 0.8, b + 0.3)); }
+};
+/** A clad hall: concrete foot, corner posts, downpipes, roof gear, and windows and a door on the sides you pass. */
+const hall = (s: G[], g: G[], x: number, z: number, w: number, h: number, d: number, paint: number, trim: number) => {
+  s.push(clad(box(paint, w, h, d, x, 0.15, z)), box(0x77756f, w + 0.14, 0.5, d + 0.14, x, 0.15, z)); for (const a of [-1, 1]) for (const b of [-1, 1]) s.push(box(trim, 0.26, h, 0.26, x + a * (w / 2 - 0.08), 0.15, z + b * (d / 2 - 0.08))); for (const a of [-1, 1]) s.push(tube(C.steel, 0.06, h, x + a * (w / 2 - 0.4), 0.15, z - d / 2 - 0.08, 'y', 8));
+  roof(s, x, h + 0.15, z, w, d, trim, Math.round(x + 20));
+  for (const e of [-1, 1]) facing(s, g, (e * Math.PI) / 2, x + (e * w) / 2, z, (a, b) => { windows(b, a, 0, h > 5 ? h - 2.8 : 1.4, 0.03, d - 1, 2.2, Math.max(2, Math.round(d / 2.2)), 1, 1.2, 1.3); if (h > 5) a.push(box(C.dark, 1.15, 2.25, 0.12, -d * 0.24, 0.15, 0.04), box(trim, 1.7, 0.1, 0.8, -d * 0.24, 2.6, 0.4), box(C.steel, 0.06, 0.3, 0.1, -d * 0.24 + 0.4, 1.1, 0.12)); });
+};
+
 /** The back of a building is what you see first, driving up to it: give it a name and windows too. */
 const rear = (group: THREE.Group, solid: G[], glass: G[], name: string, x: number, y: number, z: number, w: number, bg: string, fg = '#f6f1e4', art?: string) => {
   const n = art ? logos(w, w / 5, 1024, art) : sign(w, w / 6.5, 1024, (c, W, H) => { c.fillStyle = bg; c.fillRect(0, 0, W, H); type(c, name, W / 2, H * 0.55, H * 0.78, fg, 'center', W * 0.94); }); n.mesh.position.set(x, y, z - 0.12); n.mesh.rotation.y = Math.PI; group.add(n.mesh);
-  for (let i = 0; i < 6; i++) { const px = x - w * 0.6 + (w * 1.2 * (i + 0.5)) / 6; glass.push(box(0, w * 0.12, 1.3, 0.1, px, y - w / 13 - 2, z)); solid.push(box(C.white, w * 0.12 + 0.3, 0.14, 0.24, px, y - w / 13 - 2.14, z)); }
+  facing(solid, glass, Math.PI, x, z, (s, g) => windows(g, s, 0, y - w / 13 - 2, 0.03, w * 1.2, 1.4, Math.max(4, Math.round(w / 2)), 1, w > 9 ? 1.5 : 0.95, 1.3));
 };
 /** brick-web: one pass opens the gate and all five buildings. */
 function paddock(): Mini {
-  const C = BRICKBOT, group = new THREE.Group(), s: G[] = [], g: G[] = [], doors: { o: THREE.Mesh; x: number; w: number }[] = [], lamps: THREE.MeshStandardMaterial[] = []; base(s);
+  const C = BRICKBOT, group = new THREE.Group(), s: G[] = [], g: G[] = [], doors: { o: THREE.Mesh; x: number; w: number }[] = [], lamps: ReturnType<typeof rooms>[] = []; base(s);
   const plots: [string, number, number, number, number, number, number][] = [['Site', -9, -5, 8.2, 6.6, 7, C.wall], ['CMS', 0, -7.5, 7.2, 8.6, 6, C.brick], ['Parts', 9, -5, 8.2, 5.6, 7, C.wall], ['Links', -10, 4.2, 5.6, 4.6, 5, C.brick], ['Donate', 10, 4.2, 5.6, 4.6, 5, C.wall]];
   for (const [name, x, z, w, h, d, color] of plots) {
-    const f = z + d / 2; s.push(box(color, w, h, d, x, 0.15, z), box(C.roof, w + 0.5, 0.35, d + 0.5, x, h + 0.15, z), box(C.steel, 1.4, 0.7, 1.1, x + w * 0.22, h + 0.5, z - 0.6), box(C.dark, 2.7, 2.9, 0.1, x, 0.15, f + 0.01), box(C.red, 3.6, 0.16, 1.3, x, 3.2, f + 0.6), bar(C.steel, [x - 1.7, 3.3, f + 1.1], [x - 1.7, 4.2, f], 0.04), bar(C.steel, [x + 1.7, 3.3, f + 1.1], [x + 1.7, 4.2, f], 0.04));
+    const f = z + d / 2; hall(s, g, x, z, w, h, d, color, color === C.wall ? C.brick : C.wall); s.push(box(C.dark, 2.7, 2.9, 0.1, x, 0.15, f + 0.01), box(C.red, 3.6, 0.16, 1.3, x, 3.2, f + 0.6), bar(C.steel, [x - 1.7, 3.3, f + 1.1], [x - 1.7, 4.2, f], 0.04), bar(C.steel, [x + 1.7, 3.3, f + 1.1], [x + 1.7, 4.2, f], 0.04));
     if (h > 5) windows(g, s, x, 4.2, f, w - 0.8, h - 4.4, 4, h > 8 ? 2 : 1, 1, 1.3); if (w > 6) for (const e of [-1, 1]) g.push(box(0, 1.2, 1.7, 0.08, x + e * (w / 2 - 1.2), 0.9, f + 0.02));
-    const lamp = glow(0xffc46b); lamps.push(lamp); const room = make([box(0, 2.6, 2.75, 0.04, x, 0.2, f + 0.05)], lamp); room.castShadow = false; group.add(room);
+    const lamp = rooms(0.15, 3, 2.8); lamps.push(lamp); const room = make([box(0, 2.6, 2.75, 0.04, x, 0.2, f + 0.05)], lamp); room.castShadow = false; group.add(room);
     for (const e of [-1, 1]) { const o = moving(make([box(C.steel, 1.33, 2.8, 0.1, 0, 0.2, f + 0.12), box(C.white, 0.07, 0.7, 0.08, -e * 0.45, 1.2, f + 0.2)], shiny)); o.position.x = x + e * 0.67; group.add(o); doors.push({ o, x: x + e * 0.67, w: e }); }
     const n = sign(3.4, 0.72, 384, (c, W, H) => { c.fillStyle = '#121210'; c.fillRect(0, 0, W, H); type(c, name, W / 2, H * 0.54, H * 0.66, '#f4f1e8'); }); n.mesh.position.set(x, 3.75, f + 0.08); group.add(n.mesh);
   }
@@ -77,7 +102,7 @@ function paddock(): Mini {
   const pass = sign(2.3, 1.45, 256, (c, W, H) => { c.fillStyle = '#ffec17'; c.fillRect(0, 0, W, H); c.fillStyle = '#121210'; c.fillRect(0, 0, W, H * 0.22); type(c, 'One pass', W / 2, H * 0.62, H * 0.27, '#121210'); }); const back = new THREE.Mesh(pass.mesh.geometry, pass.mesh.material); back.rotation.y = Math.PI; pass.mesh.add(back); group.add(pass.mesh); // it spins, so it reads the right way round from both sides
   let t = 99; const tick = (dt: number, time: number) => {
     t += dt; pass.mesh.position.set(0, 6.6 + Math.sin(time * 1.6) * 0.18 - Math.sin(clamp(t / 0.7, 0, 1) * Math.PI) * 2.6, 10.8); pass.mesh.rotation.y = Math.sin(time * 0.9) * 0.5 + ease(t / 0.8) * Math.PI * 2;
-    doors.forEach((d, i) => { const n = i >> 1, at = 0.6 + n * 0.16, k = ease((t - at) / 0.6) * (1 - ease((t - 7 - n * 0.1) / 0.8)); d.o.position.x = d.x + d.w * k * 1.12; if (!(i % 2)) lamps[n].emissiveIntensity = k * 2.4; });
+    doors.forEach((d, i) => { const n = i >> 1, at = 0.6 + n * 0.16, k = ease((t - at) / 0.6) * (1 - ease((t - 7 - n * 0.1) / 0.8)); d.o.position.x = d.x + d.w * k * 1.12; if (!(i % 2)) lamps[n].lit.value = 0.15 + k * 0.9; });
   };
   return { group, play: () => { if (t > 2) t = 0; }, tick };
 }
@@ -90,7 +115,7 @@ const gear = (teeth: number, r: number, depth: number, color: number) => {
 /** BrickDocs: a workshop with a gear train on its front. Drag to turn it. */
 function workshop(): Mini {
   const C = BRICKBOT, group = new THREE.Group(), s: G[] = [], g: G[] = []; base(s);
-  s.push(box(C.brick, 24, 7, 11, 0, 0.15, -5.5)); for (const x of [-9, -3, 3, 9]) { const sh = new THREE.Shape([new THREE.Vector2(-3, 0), new THREE.Vector2(3, 0), new THREE.Vector2(-3, 2.6)]), e = new THREE.ExtrudeGeometry(sh, { depth: 11.3, bevelEnabled: false }); e.translate(x, 7.15, -11.15); s.push(tint(e, C.roof)); for (let k = 0; k < 4; k++) g.push(box(0, 0.06, 1.7, 2.3, x - 3.04, 7.6, -9.6 + k * 2.6)); }
+  s.push(clad(box(C.brick, 24, 7, 11, 0, 0.15, -5.5)), box(0x77756f, 24.14, 0.6, 11.14, 0, 0.15, -5.5)); for (const a of [-1, 1]) for (const b of [-1, 1]) s.push(box(C.wall, 0.36, 7, 0.36, a * 11.9, 0.15, -5.5 + b * 5.4)); for (const e of [-1, 1]) facing(s, g, (e * Math.PI) / 2, e * 12, -5.5, (a, b) => { a.push(clad(box(C.wall, 3.8, 4, 0.12, -2.4, 0.15, 0.04)), box(C.dark, 4.2, 0.22, 0.24, -2.4, 4.15, 0.06), box(C.dark, 0.2, 4, 0.2, -4.4, 0.15, 0.06), box(C.dark, 0.2, 4, 0.2, -0.4, 0.15, 0.06), box(C.wall, 10.9, 0.5, 0.06, 0, 5.1, 0.03)); windows(b, a, 2.7, 1.5, 0.03, 4.6, 2.6, 2, 1, 1.7, 2.1); }); for (const x of [-9, -3, 3, 9]) { const sh = new THREE.Shape([new THREE.Vector2(-3, 0), new THREE.Vector2(3, 0), new THREE.Vector2(-3, 2.6)]), e = new THREE.ExtrudeGeometry(sh, { depth: 11.3, bevelEnabled: false }); e.translate(x, 7.15, -11.15); s.push(tint(e, C.roof)); for (let k = 0; k < 4; k++) g.push(box(0, 0.06, 1.7, 2.3, x - 3.04, 7.6, -9.6 + k * 2.6)); }
   s.push(box(C.wall, 24.3, 0.4, 11.3, 0, 6.85, -5.5), box(C.navy, 17, 5.6, 0.3, -2.4, 0.8, 0.15)); for (const y of [0.8, 6.3]) s.push(box(C.steel, 17.3, 0.16, 0.45, -2.4, y, 0.2)); g.push(box(0, 3.6, 3.6, 0.1, 9.4, 0.2, 0.05)); for (let i = 0; i < 4; i++) s.push(box(C.white, 0.09, 3.6, 0.14, 7.8 + i * 1.07, 0.2, 0.1)); s.push(box(C.white, 3.9, 0.16, 0.2, 9.4, 3.8, 0.12));
   rear(group, s, g, 'BrickDocs', 0, 5.4, -11, 13, '#121210', '#ffec17', 'brickdocs');
   s.push(box(C.wood, 6, 0.18, 2, -7, 1.15, 6), ...[-9.6, -4.4].map((x) => box(C.steel, 0.16, 1.1, 1.7, x, 0.15, 6)), box(C.red, 1.3, 0.6, 0.8, -8.6, 1.33, 6), box(C.steel, 0.9, 0.45, 0.5, -6, 1.33, 5.8), box(C.sun, 0.6, 0.3, 0.6, -5, 1.33, 6.3), box(C.wood, 1.8, 1.6, 1.8, 10, 0.15, 6), box(C.wood, 1.4, 1.2, 1.4, 10.1, 1.75, 6)); people(s, [[-7.4, 7.8], [-3.2, 5.6], [5, 5], [6, 4.6], [8.4, 2.6]], 8);
@@ -100,24 +125,61 @@ function workshop(): Mini {
   return { group, play: () => { v += 3.2; }, turn: (dx) => { v = clamp(v + dx * 0.02, -7, 7); }, tick: (dt) => { v += (0.25 - v) * (1 - Math.exp(-dt * 0.9)); a += v * dt; for (const t of train) t.o.rotation.z = t.off + (t.dir * a * train[0].n) / t.n; } };
 }
 
-/** Quickstart: a pit crew running a list of commands, one after another and two at a time. */
+/** One of the crew in BrickBot's black and yellow, facing +z: crouched with a wheel gun, holding a wheel, or leaning on a jack. */
+const mechanic = (job: 'gun' | 'wheel' | 'jack') => {
+  const C = BRICKBOT, p: G[] = [], low = job === 'gun', hip = low ? 0.5 : 0.9, chest = low ? 1.02 : 1.42, fwd = low ? 0.16 : 0.1, ball = (c: number, r: number, x: number, y: number, z: number) => { const g = new THREE.SphereGeometry(r, 12, 9); g.translate(x, y, z); return tint(g, c); };
+  for (const e of [-1, 1]) {
+    const foot = [e * 0.17, 0.08, low ? e * 0.16 : e * 0.06], knee = low ? [e * 0.2, 0.46, 0.3 + e * 0.04] : [e * 0.15, 0.5, 0.08]; p.push(limb(C.wall, foot, knee, 0.065, 0.085), limb(C.wall, knee, [e * 0.1, hip, -0.08], 0.085, 0.11), box(C.dark, 0.13, 0.1, 0.3, foot[0], 0, foot[2] + 0.05));
+    const s0 = [e * 0.24, chest, fwd], hand = low ? [e * 0.07, 0.6, 0.66] : job === 'wheel' ? [e * 0.36, 0.78, 0.5] : [e * 0.16, 0.98, 0.5], elbow = [e * 0.32, (chest + hand[1]) / 2 - 0.04, 0.22]; p.push(limb(C.brick, s0, elbow, 0.075, 0.062), limb(C.wall, elbow, hand, 0.055), ball(C.dark, 0.06, hand[0], hand[1], hand[2]));
+  }
+  p.push(limb(C.wall, [0, hip - 0.04, -0.08], [0, chest + 0.02, fwd], 0.17, 0.23), limb(C.brick, [0, chest - 0.12, fwd - 0.02], [0, chest + 0.08, fwd + 0.01], 0.235, 0.17), ball(C.brick, 0.165, 0, chest + 0.27, fwd + 0.06), box(C.dark, 0.24, 0.1, 0.1, 0, chest + 0.23, fwd + 0.17));
+  if (low) p.push(tube(C.dark, 0.07, 0.5, 0, 0.6, 0.84, 'z', 12), tube(C.brick, 0.095, 0.24, 0, 0.6, 0.74, 'z', 12), limb(C.dark, [0, 0.55, 0.7], [0.1, 0.05, 0.1], 0.02));
+  if (job === 'jack') p.push(limb(C.brick, [-0.2, 0.98, 0.5], [0.2, 0.98, 0.5], 0.03), limb(C.brick, [0, 0.98, 0.5], [0, 0.16, 1.35], 0.035), box(C.wall, 0.5, 0.1, 0.7, 0, 0.06, 1.6), tube(C.dark, 0.09, 0.56, 0, 0.09, 1.4, 'x', 12));
+  return p;
+};
+/** Quickstart: the same six commands run one after another, then in parallel. The board keeps both times. */
 function pits(): Mini {
-  const C = BRICKBOT, group = new THREE.Group(), s: G[] = [], g: G[] = []; base(s);
-  s.push(box(C.wall, 27, 1.2, 10, 0, 5, -5.6), box(C.dark, 27, 0.25, 10.6, 0, 6.2, -5.6), box(C.wall, 27, 5, 0.4, 0, 0.15, -10.4), box(C.wall, 27, 3, 7, 0, 6.4, -6.6), box(C.roof, 27.6, 0.3, 8, 0, 9.4, -6.4)); for (let i = 0; i < 9; i++) g.push(box(0, 2.6, 1.8, 0.08, -12 + i * 3, 7.1, -3.06)); for (const x of [-13.3, -6.65, 0, 6.65, 13.3]) s.push(box(C.wall, 0.45, 5, 10, x, 0.15, -5.6)); for (let i = 0; i < 14; i++) s.push(bar(C.steel, [-13.2 + i * 2.03, 6.4, -0.6], [-13.2 + i * 2.03, 7.4, -0.6], 0.04)); s.push(box(C.steel, 27, 0.08, 0.08, 0, 7.4, -0.6));
-  for (const [i, x] of [-10, -3.3, 3.3, 10].entries()) { s.push(box([C.red, C.navy, C.sun, C.blue][i], 5.6, 2.9, 0.12, x, 0.2, -10.1), box(C.red, 1.5, 1.1, 0.7, x - 1.6, 0.2, -9.3), box(C.steel, 1.6, 1.3, 0.7, x + 1.3, 0.2, -9.3)); for (let k = 0; k < 3; k++) s.push(tube(C.dark, 0.36, 0.34, x + 2, 0.2 + k * 0.35, -5, 'y', 16)); }
-  rear(group, s, g, 'Quickstart', 0, 7.9, -10.1, 13, '#121210', '#ffec17'); s.push(box(C.white, 0.12, 0.02, 7, -6.4, 0.2, 6), box(C.white, 0.12, 0.02, 7, 6.4, 0.2, 6), box(C.sun, 12.7, 0.02, 0.16, 0, 0.2, 2.6), box(C.sun, 12.7, 0.02, 0.16, 0, 0.2, 9.4)); people(s, [[-9.4, 2], [-8.8, 1.4], [9.2, 1.7], [-11, -2], [4, -2.4]], 5); group.add(make(s), make(g, glassMat));
-  // the car in the box
-  const car = moving(make([box(C.white, 5, 0.42, 0.9, 0, 0.42, 0), box(C.white, 2.1, 0.55, 1.5, -0.4, 0.4, 0), box(C.red, 1, 0.3, 0.42, 2.5, 0.42, 0), box(C.dark, 0.7, 0.12, 2, 2.9, 0.3, 0), box(C.dark, 0.5, 0.12, 1.5, -2.6, 1.05, 0), box(C.red, 0.5, 0.6, 0.08, -2.6, 0.6, 0.75), box(C.red, 0.5, 0.6, 0.08, -2.6, 0.6, -0.75), tube(C.sun, 0.2, 0.3, 0.2, 0.85, 0)], shiny)); car.position.set(0, 0.2, 6); car.scale.setScalar(1.25); group.add(car);
-  const wheels = [[2, 1.1], [2, -1.1], [-1.9, 1.1], [-1.9, -1.1]].map(([x, z]) => { const w = moving(make([tube(C.dark, 0.48, 0.5, 0, 0, 0, 'z'), tube(C.sun, 0.3, 0.52, 0, 0, 0, 'z')])); w.position.set(x * 1.25, 0.72, 6 + z * 1.25); group.add(w); return { w, z: 6 + z * 1.25, e: Math.sign(z), front: x > 0 }; });
-  const crew = [[2.5, 1], [2.5, -1], [-2.4, 1], [-2.4, -1]].map(([x, e]) => { const p: G[] = []; people(p, [[0, 0]], 11); const o = moving(make(p)); o.position.set(x, 0, 6 + e * 3.2); group.add(o); return { o, e }; });
-  const jobs: [string, number, number][] = [['Lift the car', 0, 0.7], ['Front wheels', 0.7, 2], ['Rear wheels', 0.7, 2], ['Drop and go', 2.7, 0.7]]; let t = 99, lit = '';
-  const board = sign(9, 4.3, 768, (c, W, H) => { c.fillStyle = '#101216'; c.fillRect(0, 0, W, H); jobs.forEach(([name, at, len], i) => { const y = H * (0.14 + i * 0.24), on = t >= at && t < at + len, done = t >= at + len && t < 50, x0 = W * 0.6, k = (W * 0.36) / 3.4; type(c, name, W * 0.04, y, H * 0.115, on ? '#ffec17' : done ? '#f4f1e8' : '#8d918c', 'left', W * 0.53); c.fillStyle = '#2b2f36'; c.fillRect(x0 + at * k, y - H * 0.055, len * k - 5, H * 0.11); c.fillStyle = on ? '#ffec17' : '#f4f1e8'; if (t < 50) c.fillRect(x0 + at * k, y - H * 0.055, (len * k - 5) * clamp((t - at) / len, 0, 1), H * 0.11); }); });
-  board.mesh.position.set(0, 8.2, -0.3); group.add(board.mesh, moving(make([box(C.dark, 9.3, 4.6, 0.3, 0, 5.9, -0.5)])));
-  return { group, play: () => { if (t > 3.6) t = 0; }, tick: (dt) => {
-    t += dt; const lift = ease(t / 0.6) * (1 - ease((t - 2.75) / 0.35)) * 0.32, go = clamp((t - 3.1) / 0.3, 0, 1) * (1 - clamp((t - 3.5) / 0.6, 0, 1)); car.position.y = 0.2 + lift; car.position.x = go * 0.5;
-    for (const q of wheels) { const at = q.front ? 0.75 : 0.85, off = ease((t - at) / 0.55) * (1 - ease((t - at - 1.05) / 0.6)); q.w.position.z = q.z + q.e * off * 1.5; q.w.position.y = 0.72 + lift; } for (const c of crew) c.o.position.z = 6 + c.e * (3.2 - 0.7 * ease(t / 0.6) * (1 - ease((t - 2.5) / 0.5)));
-    const now = t < 3.6 ? String(Math.floor(t * 20)) : 'idle'; if (now !== lit) { lit = now; board.redraw(); }
-  } };
+  const C = BRICKBOT, group = new THREE.Group(), s: G[] = [], g: G[] = [], l: G[] = [], white = 0xb9bcbd, F = -0.6; base(s);
+  // four garages, lit inside, under a glazed terrace
+  s.push(clad(box(C.wall, 27, 5.2, 0.3, 0, 0.15, -10.5)), box(C.wall, 27, 0.35, 10.2, 0, 5.05, -5.6), clad(box(C.wall, 27.2, 0.95, 0.3, 0, 4.4, F + 0.05)), box(C.brick, 27.3, 0.14, 0.36, 0, 4.36, F + 0.06), box(C.brick, 27.3, 0.14, 0.36, 0, 5.32, F + 0.06));
+  for (const e of [-1, 1]) facing(s, g, (e * Math.PI) / 2, e * 13.5, -5.6, (a, b) => { a.push(clad(box(C.wall, 9.9, 5.2, 0.12, 0, 0.15, 0)), box(0x77756f, 10, 0.5, 0.2, 0, 0.15, 0.02), box(C.brick, 9.9, 0.5, 0.06, 0, 4.7, 0.08)); windows(b, a, 0, 1.7, 0.08, 7, 1.8, 3, 1, 1.6, 1.5); });
+  l.push(box(white, 26.6, 4.6, 0.1, 0, 0.2, -10.3), box(0x9fa2a4, 26.6, 0.04, 9.4, 0, 0.17, -5.5)); for (let i = 0; i < 5; i++) { const x = -13.3 + i * 6.65; s.push(box(C.wall, 0.5, 5, 0.9, x, 0.15, F - 0.35), box(C.brick, 0.54, 0.5, 0.94, x, 0.15, F - 0.35)); l.push(box(white, 0.3, 4.6, 9.2, x, 0.2, -5.6)); }
+  for (const x of [-10, -3.33, 3.33, 10]) {
+    l.push(...[-7.6, -4.2, -1.8].map((z) => box(0xffffff, 4.6, 0.06, 0.22, x, 4.72, z))); s.push(clad(box(C.steel, 6.1, 0.6, 0.12, x, 3.85, F - 0.2)), box(C.brick, 6.2, 0.35, 0.06, x, 2.9, -10.2));
+    s.push(box(C.wall, 2.6, 1.05, 0.8, x - 1.5, 0.2, -9.6), ...[0, 1, 2].map((k) => box(C.brick, 2.4, 0.05, 0.04, x - 1.5, 0.45 + k * 0.28, -9.18)), box(C.steel, 2.7, 0.06, 0.9, x - 1.5, 1.25, -9.6), box(C.dark, 1.3, 0.8, 0.08, x - 1.5, 1.7, -10.1)); l.push(box(C.white, 1.16, 0.66, 0.04, x - 1.5, 1.77, -10.04));
+    for (let k = 0; k < 4; k++) s.push(tube(0x15161a, 0.42, 0.4, x + 1.9, 0.2 + k * 0.42, -8.6, 'y', 20), tube(C.brick, 0.33, 0.405, x + 1.9, 0.2 + k * 0.42, -8.6, 'y', 20), tube(0x15161a, 0.22, 0.41, x + 1.9, 0.2 + k * 0.42, -8.6, 'y', 16));
+  }
+  s.push(clad(box(C.wall, 27, 3.1, 6.6, 0, 5.4, -7)), box(C.brick, 27.6, 0.2, 2, 0, 8.55, -3.3)); g.push(box(0, 26, 2.3, 0.1, 0, 5.75, -3.68)); for (let i = 0; i <= 13; i++) s.push(box(C.dark, 0.09, 2.3, 0.14, -13 + i * 2, 5.75, -3.64)); s.push(box(C.dark, 26.2, 0.1, 0.16, 0, 5.68, -3.64), box(C.dark, 26.2, 0.1, 0.16, 0, 8.02, -3.64)); roof(s, 0, 8.5, -7, 27, 6.6, C.wall, 5);
+  for (let i = 0; i < 14; i++) s.push(bar(C.steel, [-13.2 + i * 2.03, 5.4, F], [-13.2 + i * 2.03, 6.4, F], 0.03)); s.push(box(C.steel, 27, 0.06, 0.08, 0, 6.4, F), box(C.steel, 27, 0.04, 0.05, 0, 5.9, F));
+  rear(group, s, g, 'Quickstart', 0, 7.5, -10.5, 13, '#000', '#ffec17'); facing(s, g, Math.PI, 0, -10.66, (a) => { for (const x of [-9, 9]) a.push(box(C.dark, 1.2, 2.3, 0.12, x, 0.15, 0.03), box(C.brick, 1.8, 0.1, 0.8, x, 2.6, 0.35)); });
+  s.push(...[-6.4, 6.4].map((x) => box(C.white, 0.14, 0.02, 7.4, x, 0.2, 6)), box(C.brick, 12.9, 0.02, 0.2, 0, 0.2, 2.4), box(C.brick, 12.9, 0.02, 0.2, 0, 0.2, 9.6), ...[-1, 1].flatMap((e) => [2.1, -2.1].map((x) => box(C.white, 1.1, 0.02, 0.12, x, 0.2, 6 + e * 1.35)))); people(s, [[-9.4, 0.6, 5.2], [-8.6, 0.2, 5.2], [7.8, -1.2, 5.2], [8.6, -1.4, 5.2], [-11, 1.6]], 5);
+  s.push(box(C.dark, 0.16, 3.1, 0.16, 5.7, 0.15, 3.3), box(C.dark, 0.7, 1.5, 0.4, 5.7, 3, 3.3)); group.add(make(s), make(g, glassMat), make(l, litMat));
+  const red = glow(0xff2410), green = glow(0x35ff6a); for (const [m, y] of [[red, 4.1], [green, 3.4]] as const) { const o = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.1, 20), m); o.rotation.x = Math.PI / 2; o.position.set(5.7, y, 3.52); group.add(o); }
+
+  // the commands: lift, four wheels, drop. Only their starting times differ between the two runs.
+  const LIFT = 0.5, WHEEL = 1.25, DROP = 0.35, runs = [{ name: 'In sequence', at: [0, 1, 2, 3].map((i) => LIFT + i * WHEEL), took: 0 }, { name: 'In parallel', at: [LIFT, LIFT, LIFT, LIFT], took: 0 }], end = (r: number) => runs[r].at[3] + WHEEL + DROP;
+  let run = 0, next = 0, t = 99, shown = ''; const K = 1.19, Z = 6, part = (a: number, b: number, u: number) => ease((u - a) / (b - a));
+  const board = sign(12.6, 4.4, 1024, (c, W, H) => { c.fillStyle = '#000'; c.fillRect(0, 0, W, H); runs.forEach((r, i) => {
+    const y = H * (0.05 + i * 0.48), going = i === run && t < end(i), time = going ? t : r.took, on = going || r.took; type(c, r.name, W * 0.035, y + H * 0.14, H * 0.17, on ? '#f4f1e8' : '#77766f', 'left', W * 0.6); type(c, on ? `${time.toFixed(1)} s` : '', W * 0.965, y + H * 0.14, H * 0.19, '#ffec17', 'right');
+    const px = (W * 0.93) / end(0), slot = (at: number, len: number, row: number, rows: number) => { const h = (H * 0.15) / rows, x = W * 0.035 + at * px; c.fillStyle = '#2b2a26'; c.fillRect(x, y + H * 0.27 + row * h, len * px - 4, h - 3); c.fillStyle = '#ffec17'; c.fillRect(x, y + H * 0.27 + row * h, (len * px - 4) * clamp((time - at) / len, 0, 1), h - 3); };
+    slot(0, LIFT, 0, 1); r.at.forEach((at, k) => slot(at, WHEEL, i ? k : 0, i ? 4 : 1)); slot(end(i) - DROP, DROP, 0, 1); }); });
+  board.mesh.position.set(0, 11.5, -3.2); group.add(board.mesh, make([box(C.dark, 13, 4.8, 0.35, 0, 9.1, -3.42), ...[-4.5, 4.5].map((x) => box(C.dark, 0.3, 1.2, 0.3, x, 8.4, -3.6))]));
+
+  const place = (job: Parameters<typeof mechanic>[0], x: number, z: number, turn: number) => { const o = make(mechanic(job)); o.position.set(x, 0.2, z); o.rotation.y = turn; group.add(o); return o; };
+  const jacks = [place('jack', 5.05, Z, -Math.PI / 2), place('jack', -4.6, Z, Math.PI / 2)]; let car: Car | null = null, corners: { hub: THREE.Object3D; spare: THREE.Object3D; x: number; y: number; z: number; e: number; gun: THREE.Object3D; hold: THREE.Object3D }[] = [];
+  const pose = () => {
+    if (!car) return; const total = end(run), up_ = part(0, LIFT, t) * (1 - part(total - DROP, total, t)), gone = clamp((t - total) / 0.45, 0, 1), back = part(total + 1.3, total + 3.2, t);
+    car.root.position.set(gone * gone * 1.5 * (1 - back), 0.2 + up_ * 0.16, Z); jacks.forEach((j, i) => { j.rotation.x = up_ * 0.16; j.position.x = [5.05, -4.6][i] + (i ? -1 : 1) * part(total - 0.1, total + 0.3, t) * (1 - back) * 1.6; });
+    corners.forEach((c, i) => {
+      const u = (t - runs[run].at[i]) / WHEEL, off = part(0.2, 0.45, u), on = part(0.42, 0.72, u), busy = u > 0 && u < 1, away = u > 1 || u < 0;
+      c.hub.position.set(c.x - (away ? 0 : off * 0.75), c.y, c.z + (away ? 0 : c.e * off * 1.15)); c.spare.position.set((c.x + (away ? 0.85 : 0.85 * (1 - on))) * K, 0.2 + c.y * K + (busy ? up_ * 0.16 * on : 0), Z + (c.z + c.e * (away ? 1.25 : 1.25 * (1 - on))) * K); c.spare.visible = !(u > 1 && t < total + 3);
+      const reach = busy ? Math.max(1 - part(0.16, 0.3, u), part(0.72, 0.82, u)) : 0; c.gun.position.z = Z + c.e * (c.z * c.e * K + 1.35 - reach * 0.42) + (busy && reach > 0.95 ? Math.sin(t * 90) * 0.012 : 0); c.gun.position.x = c.x * K - (1 - reach) * 0.25 * (busy ? 1 : 0);
+      c.hold.position.x = (c.x + 0.85 * (away ? 1 : 1 - on)) * K; c.hold.position.z = Z + c.e * ((c.z * c.e + (away ? 1.25 : 1.25 * (1 - on * 0.6))) * K + 0.55);
+    });
+  };
+  return { group, guest: (c) => { car = c; c.root.scale.setScalar(K); group.add(c.root); corners = c.wheels.map(({ hub }) => { const { x, y, z } = hub.position, e = Math.sign(z), spare = hub.clone(true); spare.scale.setScalar(K); group.add(spare); return { hub, spare, x, y, z, e, gun: place('gun', x * K, Z, e > 0 ? Math.PI : 0), hold: place('wheel', x * K, Z, e > 0 ? Math.PI : 0) }; }); pose(); },
+    play: () => { if (t < end(run) + 0.3) return; run = next; next = 1 - next; t = 0; return next ? 'Now run it in parallel' : 'Run it in sequence'; },
+    tick: (dt) => { if (t < 90) t += dt; const total = end(run); if (t >= total && t < 90) runs[run].took = total; pose(); const wait = t < total; red.emissiveIntensity = wait ? 1.6 : 0.03; green.emissiveIntensity = !wait && t < total + 1.4 ? 1.6 : 0.03; const now = wait ? String(Math.floor(t * 20)) : `done${run}${runs[run].took}`; if (now !== shown) { shown = now; board.redraw(); } } };
 }
 
 /** Euronews: a TV compound. The camera on the tower follows your pointer, or the car. */
