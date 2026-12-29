@@ -15,28 +15,32 @@ const root = document.documentElement, calm = matchMedia('(prefers-reduced-motio
 
 async function run() {
   const canvas = $<HTMLCanvasElement>('#scene'), small = Math.min(innerWidth, innerHeight) < 700;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // Without a graphics chip the browser draws in software, at about one frame a second. The page with the still picture is better.
+  // Some browsers refuse by themselves when asked; the others give it away in the name.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true }), gl = renderer.getContext();
+  if (/swiftshader|llvmpipe|softpipe|basic render/i.test(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))) throw new Error('no graphics chip');
   let ratio = Math.min(devicePixelRatio, 1.75);
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // checking makes the browser wait for every shader
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.3;
   // The five start lights show how far loading has got. They come on one at a time, then all go out and the lap is yours.
   const sound = new Sound($('.sound'), calm), panel = $<HTMLElement>('.start-lights'), lamps = [...panel.querySelectorAll('i')]; let lit = 0, due = 0, allOn = () => {}; const full = new Promise<void>((r) => { allOn = r; });
-  const step = (n: number) => { due = n; }, tock = setInterval(() => { if (lit >= due) return; lamps[lit++].classList.add('on'); panel.setAttribute('aria-valuenow', String(lit)); sound.beep(); if (lit === 5) { clearInterval(tock); setTimeout(allOn, 320); } }, 130);
+  const step = (n: number) => { due = n; }, tock = setInterval(() => { if (lit >= due) return; lamps[lit++].classList.add('on'); panel.setAttribute('aria-valuenow', String(lit)); sound.beep(); if (lit === 5) { clearInterval(tock); setTimeout(allOn, 260); } }, 90);
   step(1);
   const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), again = <T>(get: () => Promise<T>) => get().catch(() => new Promise((r) => setTimeout(r, 500)).then(get));
   // A picture that won't load leaves a plain colour behind; only the car is essential.
   // Unpacked away from the main thread, so the page doesn't freeze while it happens.
-  const fetched = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const t = new THREE.Texture(await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); t.flipY = false; t.needsUpdate = true; return t; };
-  const picture = (url: string, ...instead: number[]) => again(() => fetched(url)).catch(() => { const t = new THREE.DataTexture(new Uint8Array(instead), 1, 1); t.needsUpdate = true; return t as THREE.Texture; }), font = (f: string) => document.fonts.load(f).catch(() => []);
-  const [carModel, treeCol, treeNor, adverts] = await Promise.all([again(() => load.loadAsync('/models/car.glb')), picture('/models/trees.webp', 0, 0, 0, 0), picture('/models/trees-n.webp', 128, 128, 255, 255), picture('/models/adverts.webp', 32, 48, 79, 255), font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]);
-  adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; step(2); await new Promise((r) => setTimeout(r));
+  const unpacked = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
+  // The textures are handed out empty, so the world can be built while their pictures are still on the way.
+  const arriving: Promise<unknown>[] = [], picture = (url: string, ...instead: number[]) => { const t = new THREE.Texture(); t.flipY = false; arriving.push(again(() => unpacked(url)).catch(() => new ImageData(new Uint8ClampedArray(instead), 1, 1)).then((i) => { t.image = i; t.needsUpdate = true; })); return t; }, font = (f: string) => document.fonts.load(f).catch(() => []);
+  const treeCol = picture('/models/trees.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), car = again(() => load.loadAsync('/models/car.glb')); car.catch(() => {}); // awaited below
+  adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
 
   const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.6, 0.42, 0.62).normalize();
   const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
   scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.75;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
   const world = buildWorld(treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
-  const me = new Car(carModel.scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
+  const me = new Car((await car).scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 
   // --- how big things are on this screen
@@ -68,7 +72,7 @@ async function run() {
   addEventListener('pagehide', () => { try { sessionStorage.lap = scrollY > 40 ? where() : ''; } catch { /* private mode */ } });
 
   // --- scrolling
-  let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0.016, frames = 0, still = 0; const shown = { side: 0.8 };
+  let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0, late = 0, still = 0; const batch: number[] = [], shown = { side: 0.8 };
   const jump = () => { y = scrollY; me.s = place(stops, y).s; };
   addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pointer = { x: e.clientX / W - 0.5, y: e.clientY / H - 0.5 }; }, { passive: true });
   // Menu links fly there: up over the circuit, across, and down behind the car, so you see where you went.
@@ -124,11 +128,14 @@ async function run() {
   let now = shoot(place_, wide);
   const frame = (ms: number) => {
     requestAnimationFrame(frame); if (document.hidden) { last = ms; return; }
-    const dt = Math.min((ms - last) / 1000, 0.05); last = ms; if (dt <= 0) return; if (!calm) time += dt; shared.time.value = time;
+    const gap = (ms - last) / 1000, dt = Math.min(gap, 0.05); last = ms; if (dt <= 0) return; if (!calm) time += dt; shared.time.value = time;
     if (innerWidth === W) kept = where();
     // Drop some sharpness rather than smoothness when a computer can't keep up.
-    // `slow` creeps towards the middle frame time, so a few hiccups from other programs don't count against it.
-    if (++frames > 40) { slow += dt > slow ? 0.0002 : -0.0002; if (slow > 0.022 && (ratio > 0.75 || world.blades.visible)) { if (ratio <= 1 && world.blades.visible) world.blades.visible = false; else ratio = ratio > 1 ? 1 : 0.75; slow = 0.017; frames = 0; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } }
+    // Judged by the middle of a batch of frames, twice in a row, so a few hiccups from other programs don't count against it.
+    batch.push(gap); if (batch.length === 30 || (batch.length > 8 && batch.length * gap > 1)) {
+      slow = batch.sort((a, b) => a - b)[batch.length >> 1]; batch.length = 0; late = slow > 0.022 ? late + 1 : 0;
+      if (late > 1 && (ratio > 0.5 || world.blades.visible)) { late = 0; if (slow > 0.045) { world.blades.visible = false; ratio = Math.min(ratio, ratio > 0.75 ? 0.75 : 0.5); } else if (ratio <= 1 && world.blades.visible) world.blades.visible = false; else ratio = ratio > 1 ? 1 : ratio > 0.75 ? 0.75 : slow > 0.03 ? 0.5 : ratio; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); }
+    }
     if (calm) { const i = stops.findIndex((q, j) => j === stops.length - 1 || scrollY < (q.to + stops[j + 1].from) / 2); if (i !== place_.stop) me.s = stops[i].s; place_ = { s: stops[i].s, stop: i, k: 1, out: false }; }
     else { y += (scrollY - y) * (1 - Math.exp(-dt * 5.5)); place_ = place(stops, y); }
     const { s, k } = place_; let fly = 1; // 1 once landed
@@ -168,7 +175,7 @@ async function run() {
   };
   let left = 0; try { if ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type !== 'navigate') left = Number(sessionStorage.lap) || 0; } catch { /* private mode */ }
   if (left) back(left); else if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }
-  jump(); me.s = place(stops, y).s; await renderer.compileAsync(scene, camera); drawShadows(); step(5);
+  await Promise.all(arriving); jump(); me.s = place(stops, y).s; await renderer.compileAsync(scene, camera); drawShadows(); step(5);
   await full; requestAnimationFrame((t) => { last = t - 16; frame(t); panel.classList.add('out'); sound.go(); root.classList.add('ready'); panel.removeAttribute('role'); panel.setAttribute('aria-hidden', 'true'); });
   if (import.meta.env.DEV) Object.assign(window, { debug: { sound, renderer, me, room, scene, camera, stops, get slow() { return slow; }, get ratio() { return ratio; }, get stop() { return place_; }, get flight() { return flight; } } });
 }
