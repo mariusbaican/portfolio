@@ -110,7 +110,7 @@ export function buildWorld(trees: THREE.Group, small: boolean, wide: boolean): W
   roadMesh.geometry.setAttribute('ideal', new THREE.Float32BufferAttribute(Array.from({ length: (LENGTH + 1) * 2 }, (_, i) => LINE[(i >> 1) % LENGTH] / HALF), 1)); speckleN.repeat.set(5, 2.4); group.add(roadMesh);
 
   const bend = (i: number, reach: number) => { let m = 0; for (let k = -reach; k <= reach; k += 3) { const c = curve(i + k); if (Math.abs(c) > Math.abs(m)) m = c; } return m; };
-  const tight = Array.from({ length: LENGTH }, (_, i) => bend(i, 12)), near = Array.from({ length: LENGTH }, (_, i) => bend(i, 30));
+  const near = Array.from({ length: LENGTH }, (_, i) => bend(i, 30));
   const quiet = (i: number) => STOP_AT.every((s, k) => k === 1 || Math.abs(i - s) > (k === 6 ? 95 : 62)); // nothing busy behind the words
   const white = std(0xe9e6dd, 0.55), red = std(0xd0260f, 0.5), gravel = live(new THREE.MeshStandardMaterial({ color: 0xc3a57a, roughness: 1, map: speckle, normalMap: turfN }));
   const apron = live(new THREE.MeshStandardMaterial({ color: 0x5b5c60, roughness: 0.9, map: speckle }));

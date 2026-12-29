@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LENGTH, STOP_AT, height, line } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
 import { BOARD, PALLOW, PLACES, shoot } from '../lib/camera';
-import { dome, shared, sky } from './look';
+import { dome, shared, sky, sunlight } from './look';
 import { buildWorld } from './world';
 import { Car, Smoke } from './car';
 import { Room } from './pallow';
@@ -24,8 +24,7 @@ async function run() {
   const scene = new THREE.Scene(), haze = new THREE.Color(0xb9bda6), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 900), sunDir = new THREE.Vector3(-0.52, 0.6, 0.62).normalize();
   const air = dome(haze); scene.add(air); scene.fog = new THREE.Fog(haze, 130, 620);
   scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.62;
-  const sun = new THREE.DirectionalLight(0xffdcae, 4.4), reach = small ? 62 : 95; sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 2048 : 4096); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.2;
-  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 420 }); scene.add(sun, sun.target);
+  const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
   const world = buildWorld(treeModel.scene, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
   const me = new Car(carModel.scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
@@ -43,7 +42,11 @@ async function run() {
     const bar = (w: number, h: number, d: number, x: number, yy: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat); m.position.set(x, yy, z); m.castShadow = m.receiveShadow = true; world.frame.add(m); frameBits.push(m); };
     bar(bw + 0.8, boardH + 0.8, 0.7, 0, y, -0.4); for (const x of bw > 14 ? [-bw * 0.36, 0, bw * 0.36] : [-bw * 0.3, bw * 0.3]) { bar(0.6, 6, 0.6, x, 1, -0.6); bar(0.4, y + 2, 0.4, x, y / 2, -4.5); } for (const yy of [y - 5, y + 4]) bar(bw * 0.8, 0.25, 4, 0, yy, -2.5);
   };
-  measure(); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth; measure(); jump(); });
+  const drawShadows = () => { // everything but the car, once
+    const fixed: THREE.Object3D[] = []; world.group.traverse((o) => { if (o.userData.casts ??= o.castShadow) { o.castShadow = true; fixed.push(o); } }); me.root.visible = false;
+    sun.shadow.needsUpdate = true; renderer.render(scene, camera); me.root.visible = true; for (const o of fixed) o.castShadow = false;
+  };
+  measure(); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth; measure(); jump(); drawShadows(); });
 
   // --- scrolling
   let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0, frames = 0; const shown = { side: 0.8 };
@@ -82,7 +85,7 @@ async function run() {
     done.forEach((d, i) => { d.style.strokeDashoffset = String(1 - clamp((s - bounds[i]) / (bounds[i + 1] - bounds[i]), 0, 1)); });
   };
 
-  const V3 = () => new THREE.Vector3(), eye = V3(), aim = V3(), focus = V3(), tmp = V3(); let now = shoot(place_, wide);
+  const V3 = () => new THREE.Vector3(), eye = V3(), focus = V3(), tmp = V3(); let now = shoot(place_, wide);
   const frame = (ms: number) => {
     requestAnimationFrame(frame); if (document.hidden) { last = ms; return; }
     const dt = Math.min((ms - last) / 1000, 0.05); last = ms; if (dt <= 0) return; if (!calm) time += dt; shared.time.value = time;
@@ -110,7 +113,7 @@ async function run() {
     }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
     camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * 0.23 * Math.abs(shown.side), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
-    if (flight) aim.copy(camera.position).setY(0); else aim.lerpVectors(me.root.position, now.look, k * 0.8); const texel = (reach * 2) / sun.shadow.mapSize.x * 8; aim.set(Math.round(aim.x / texel) * texel, Math.round(aim.y), Math.round(aim.z / texel) * texel); sun.target.position.copy(aim); sun.position.copy(aim).addScaledVector(sunDir, 200);
+    spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(sunDir, 30);
 
     room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', words.toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
     const current = words > 0.55 ? place_.stop : -1;
@@ -118,7 +121,7 @@ async function run() {
     if (!room.covers) renderer.render(scene, camera);
   };
   if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }
-  jump(); me.s = place(stops, y).s; await renderer.compileAsync(scene, camera); step(5);
+  jump(); me.s = place(stops, y).s; await renderer.compileAsync(scene, camera); drawShadows(); step(5);
   requestAnimationFrame((t) => { last = t - 16; frame(t); setTimeout(() => root.classList.add('ready'), 250); });
   if (import.meta.env.DEV) Object.assign(window, { debug: { renderer, me, room, scene, camera, stops, get slow() { return slow; }, get ratio() { return ratio; }, get stop() { return place_; }, get flight() { return flight; } } });
 }

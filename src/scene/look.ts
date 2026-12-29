@@ -4,13 +4,24 @@ import * as THREE from 'three';
 export const shared = { time: { value: 0 }, cheer: { value: 0 } };
 
 // Clouds drift over the sun. Patched into three's own lighting so that every material gets the same shadow.
-THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+const lighting = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   `getDirectionalLightInfo( directionalLight, directLight );
   #ifdef CLOUDS
   { vec3 wp = cameraPosition + ( - vViewPosition ) * mat3( viewMatrix ); directLight.color *= cloud( wp.xz ); }
   #endif`,
 );
+// Two shadow maps for one sun: light 0 holds the world's, drawn once; light 1 gives no light and holds the car's, drawn every frame.
+const CALL = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', spot = lighting.indexOf(CALL, lighting.indexOf('directionalShadowMap[ i ]'));
+if (spot < 0 || lighting === THREE.ShaderChunk.lights_fragment_begin) throw new Error('three changed its lighting code: update look.ts');
+THREE.ShaderChunk.lights_fragment_begin = `${lighting.slice(0, spot)}
+#if UNROLLED_LOOP_INDEX == 0
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+  if ( receiveShadow ) directLight.color *= getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
+  #endif
+  ${CALL}
+#endif
+${lighting.slice(spot + CALL.length)}`;
 const CLOUD = `#define CLOUDS
 uniform float uTime;
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
@@ -83,4 +94,17 @@ export function dome(haze: THREE.Color) {
       #include <colorspace_fragment>
     }`,
   })); m.renderOrder = -1; m.frustumCulled = false; return m;
+}
+
+/** The sun, as two lights: see the note on shadow maps above. */
+export function sunlight(dir: THREE.Vector3, small: boolean) {
+  const sun = new THREE.DirectionalLight(0xffdcae, 4.4), spot = new THREE.DirectionalLight(0xffffff, 0);
+  // Fit the big map tightly round the circuit, as the sun sees it.
+  const view = new THREE.Matrix4().lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert(), v = new THREE.Vector3(), box = new THREE.Box3();
+  for (const x of [-315, 335]) for (const z of [-205, 195]) for (const y of [-4, 14]) box.expandByPoint(v.set(x, y, z).applyMatrix4(view));
+  sun.position.copy(dir).multiplyScalar(400); sun.castShadow = spot.castShadow = true;
+  const wide = small ? 2560 : 4096, tall = (wide * (box.max.y - box.min.y)) / (box.max.x - box.min.x);
+  Object.assign(sun.shadow.camera, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: 1, far: 900 }); sun.shadow.mapSize.set(wide, Math.round(tall)); sun.shadow.autoUpdate = false; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.14; sun.shadow.radius = 1.4;
+  Object.assign(spot.shadow.camera, { left: -4, right: 4, bottom: -4, top: 4, near: 1, far: 60 }); spot.shadow.mapSize.setScalar(1024); spot.shadow.bias = -0.0004; spot.shadow.normalBias = 0.012; spot.shadow.radius = 1.6;
+  return { sun, spot };
 }
