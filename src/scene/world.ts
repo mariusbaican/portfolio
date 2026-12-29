@@ -133,8 +133,9 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
   const steel = std(0x2a2d33, 0.4, { metalness: 0.6 }), concrete = std(0xb9b5ab, 0.85), bright = std(0xe8401c, 0.45);
   group.add(strip(HALF + 4, HALF + 4, 0, std(0xd8d4c9, 0.8, { side: THREE.DoubleSide }), straight, 1.1), strip(-HALF - 4, -HALF - 4, 0, std(0xd8d4c9, 0.8, { side: THREE.DoubleSide }), straight, 1.1));
   const line = at(0), y0 = height(line.x, line.z), start = new THREE.Group(); start.position.set(line.x, y0, line.z); group.add(start);
-  start.add(solid([box(0.5, 8, 0.5, 9, 0, -9.4), box(0.5, 8, 0.5, 10.6, 0, -9.4), box(2.4, 1.6, 17, 9.8, 7.4, -1.6), rod([9.8, 13, -9.4], [9.8, 9, 4], 0.09), box(0.5, 5, 0.5, 9.8, 8, -9.4)], steel));
-  const lamps = solid([-3.2, -1.6, 0, 1.6, 3.2].flatMap((z) => [0, 1].map((k) => { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.12, 20); g.rotateZ(Math.PI / 2); g.translate(8.55, 7.8 + k * 0.75, z); return g; })), live(new THREE.MeshStandardMaterial({ color: 0x300500, emissive: 0xff2200, emissiveIntensity: 2.4 }))); start.add(lamps);
+  const gantry = new THREE.Group(); gantry.position.x = 17; start.add(gantry); // well past the car, clear of a camera landing on the grid
+  gantry.add(solid([box(0.5, 8, 0.5, 9, 0, -9.4), box(0.5, 8, 0.5, 10.6, 0, -9.4), box(2.4, 1.6, 17, 9.8, 7.4, -1.6), rod([9.8, 13, -9.4], [9.8, 9, 4], 0.09), box(0.5, 5, 0.5, 9.8, 8, -9.4)], steel));
+  const lamps = solid([-3.2, -1.6, 0, 1.6, 3.2].flatMap((z) => [0, 1].map((k) => { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.12, 20); g.rotateZ(Math.PI / 2); g.translate(8.55, 7.8 + k * 0.75, z); return g; })), live(new THREE.MeshStandardMaterial({ color: 0x300500, emissive: 0xff2200, emissiveIntensity: 2.4 }))); gantry.add(lamps);
   const stand = (length: number) => {
     const g: THREE.BufferGeometry[] = [], rows = 11;
     for (let r = 0; r < rows; r++) g.push(box(length, 0.6 + r * 0.62, 1.05, 0, 0, -r * 1.05, 0, 0.04));

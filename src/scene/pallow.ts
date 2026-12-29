@@ -11,7 +11,7 @@ export class Room {
   private canvas = document.createElement('canvas'); private bodies: Body[] = [];
   private back: HTMLImageElement; private front: HTMLImageElement; private logo: HTMLImageElement; private title: HTMLElement; private wall: HTMLElement;
   /** True while the room covers the whole screen, so nothing behind it can be seen. */
-  covers = false;
+  covers = false; private solid = false;
   private words: { x: number; y: number; w: number; h: number }[] = []; // logo, then each line of the headline
   private w = 0; private h = 0; private sofaQ = 0; private sofaV = 0; private m = new THREE.Matrix4(); private p = new THREE.Matrix4();
 
@@ -50,9 +50,9 @@ export class Room {
   /** Lays the HTML over the board as the camera sees it. */
   align(camera: THREE.PerspectiveCamera, board: THREE.Object3D, show: number) {
     const on = show > 0.001;
-    if (on !== this.shown) { this.shown = on; this.el.style.visibility = on ? 'visible' : 'hidden'; if (!on) this.paint(); }
+    if (on !== this.shown) { this.shown = on; this.el.classList.toggle('away', !on); if (!on) { this.solid = false; this.el.style.opacity = '0'; this.paint(); } }
     if (!on) { this.covers = false; return; }
-    this.el.style.opacity = String(show); this.el.style.pointerEvents = show > 0.95 ? 'auto' : 'none'; const W = innerWidth, H = this.h;
+    if (this.solid && show < 1) this.paint(); this.solid = show >= 1; this.el.style.opacity = String(show); this.el.style.pointerEvents = show > 0.95 ? 'auto' : 'none'; const W = innerWidth, H = this.h;
     this.m.set(W / 2, 0, 0, W / 2, 0, -H / 2, 0, H / 2, 0, 0, 1, 0, 0, 0, 0, 1).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse).multiply(board.matrixWorld).multiply(this.p.set(1 / this.w, 0, 0, -0.5, 0, -1 / this.h, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1));
     const e = this.m.elements; e[2] = e[6] = e[14] = 0; e[10] = 1; for (const i of [8, 9, 11]) e[i] = 0;
     const flat = show >= 1 && Math.abs(e[0] / e[15] - 1) < 0.004 && Math.abs(e[12] / e[15]) < 2;
@@ -61,7 +61,7 @@ export class Room {
   }
 
   step(dt: number) {
-    if (this.calm || !this.shown) return;
+    if (this.calm || !this.solid) return; // still while it fades, or the cushions show twice
     const s = this.seat, n = Math.ceil(dt / 0.006), d = dt / n;
     for (let i = 0; i < n; i++) {
       this.sofaV += (-300 * this.sofaQ - 14 * this.sofaV) * d; this.sofaQ += this.sofaV * d;
@@ -94,6 +94,7 @@ export class Room {
   hop() { if (!this.calm) this.bodies.forEach((b, i) => setTimeout(() => { if (!b.held) { b.vy = -620 - i * 40; b.vq -= 2; } }, i * 90)); }
 
   private grab(b: Body) {
+    if (this.calm) (b.el as HTMLButtonElement).disabled = true;
     let from: { x: number; y: number; bx: number; by: number } | null = null, trail: { t: number; x: number; y: number }[] = [], moved = false;
     b.el.addEventListener('pointerdown', (e) => { if (e.button || this.calm) return; from = { x: e.clientX, y: e.clientY, bx: b.x, by: b.y }; trail = []; moved = false; b.el.setPointerCapture(e.pointerId); b.vq += 1.6; });
     b.el.addEventListener('pointermove', (e) => {

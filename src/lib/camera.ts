@@ -43,7 +43,7 @@ export function rest(i: number, wide: boolean): Shot {
 
 export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Shot {
   const a = chase(s, wide, speed), b = rest(stop, wide), shot: Shot = { eye: new Vector3(), look: new Vector3(), fov: mix(a.fov, b.fov, k), side: b.side * k };
-  if (stop === PALLOW) { shot.eye.lerpVectors(a.eye, b.eye, k).addScaledVector(up, Math.sin(k * Math.PI) * 3); shot.look.lerpVectors(a.look, b.look, k); return shot; }
+  if (stop === PALLOW) { shot.eye.lerpVectors(a.eye, b.eye, k * (0.45 + 0.55 * k)).addScaledVector(up, Math.sin(k * Math.PI) * 3); shot.look.lerpVectors(a.look, b.look, smooth(k * 1.35)); return shot; } // eyes on the board early, or the car drops away and leaves only grass
   const p = line(s), car = new Vector3(p.x, p.y + 1, p.z);
   if (out && stop) { // like a trackside camera: stay put, turn with the car as it goes by, then give chase
     shot.eye.lerpVectors(a.eye, b.eye, k); shot.look.lerpVectors(car, b.look, smooth((k - 0.8) / 0.2)).lerp(a.look, 1 - smooth(k / 0.6));
@@ -55,6 +55,6 @@ export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Sho
   const turn = t0 + spin * k, reach = mix(Math.hypot(from.x, from.z), Math.hypot(to.x, to.z), k) + Math.sin(k * Math.PI) * 7;
   shot.eye.set(car.x + Math.cos(turn) * reach, car.y + mix(from.y, to.y, k) + Math.sin(k * Math.PI) * 2, car.z + Math.sin(turn) * reach);
   shot.eye.y = Math.max(shot.eye.y, height(shot.eye.x, shot.eye.z) + 2);
-  shot.look.lerpVectors(a.look, car, smooth(k / 0.35)).lerp(b.look, smooth((k - 0.6) / 0.4));
+  shot.look.lerpVectors(a.look, car, smooth(k / 0.35)).lerp(b.look.clone().sub(new Vector3(q.x, q.y + 1, q.z)).applyAxisAngle(up, Math.atan2(q.dz, q.dx) - Math.atan2(p.dz, p.dx)).add(car), smooth((k - 0.6) / 0.4)); // the resting view, carried along with the car
   return shot;
 }

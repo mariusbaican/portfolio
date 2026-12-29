@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, lineCurve } from '../src/lib/track.ts';
-import { PLACES, shoot } from '../src/lib/camera.ts';
+import { LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, line, lineCurve } from '../src/lib/track.ts';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { PALLOW, PLACES, shoot } from '../src/lib/camera.ts';
 import { place, type Stop } from '../src/lib/timeline.ts';
 
 test('the circuit closes, never crosses itself and has no kinks', () => {
@@ -53,4 +54,14 @@ for (const wide of [true, false]) test(`the camera never whips round or stares a
   console.log(wide ? 'wide' : 'tall', 'fastest turn', worst, 'steepest', steep);
   assert.ok(worst.turn < 3.3, `turns ${worst.turn} degrees in 8px at ${worst.y}`);
   assert.ok(steep.down < 36, `looks ${steep.down} degrees down at ${steep.y}`);
+});
+
+for (const [W, H] of [[1440, 900], [390, 844]]) test(`the car stays in the picture all the way round (${W}x${H})`, () => {
+  const wide = W > H, stops: Stop[] = PLACES.map((s, i) => ({ s, from: i * 2760, to: i * 2760 + 690 })), cam = new PerspectiveCamera(), lost: string[] = [];
+  for (let y = 0; y <= stops[stops.length - 1].from; y += 16) {
+    const p = place(stops, y), v = shoot(p, wide), c = line(p.s); if (p.stop === PALLOW && p.k > 0.12) continue; // there the billboard is the subject
+    cam.fov = v.fov; cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * (0.36 * Math.abs(v.side) - 0.13), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const q = new Vector3(c.x, c.y + 0.6, c.z).project(cam); if (Math.abs(q.x) > 0.92 || Math.abs(q.y) > 0.92 || q.z > 1) lost.push(`${y}: stop ${p.stop} k ${p.k.toFixed(2)} at ${q.x.toFixed(2)}, ${q.y.toFixed(2)}`);
+  }
+  assert.deepEqual(lost, []);
 });

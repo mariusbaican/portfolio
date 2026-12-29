@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { LENGTH, STOP_AT, height, line } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
 import { BOARD, PALLOW, PLACES, shoot } from '../lib/camera';
@@ -15,10 +16,10 @@ async function run() {
   const canvas = $<HTMLCanvasElement>('#scene'), small = Math.min(innerWidth, innerHeight) < 700;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   let ratio = Math.min(devicePixelRatio, small ? 1.75 : 2);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   const lights = [...document.querySelectorAll('.lights i')], step = (n: number) => lights.forEach((l, i) => l.classList.toggle('on', i < n));
   step(1);
-  const load = new GLTFLoader(), pictures = new THREE.TextureLoader(), [carModel, treeCol, treeNor] = await Promise.all([load.loadAsync('/models/car.glb'), pictures.loadAsync('/models/trees.webp'), pictures.loadAsync('/models/trees-n.webp'), document.fonts.load('900 40px "Anybody Variable"'), document.fonts.load('800 40px Gabarito')]);
+  const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pictures = new THREE.TextureLoader(), [carModel, treeCol, treeNor] = await Promise.all([load.loadAsync('/models/car.glb'), pictures.loadAsync('/models/trees.webp'), pictures.loadAsync('/models/trees-n.webp'), document.fonts.load('900 40px "Anybody Variable"'), document.fonts.load('800 40px Gabarito')]);
   step(2); await new Promise((r) => setTimeout(r));
 
   const scene = new THREE.Scene(), haze = new THREE.Color(0xb9bda6), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.52, 0.6, 0.62).normalize();
@@ -46,7 +47,9 @@ async function run() {
     const fixed: THREE.Object3D[] = []; world.group.traverse((o) => { if (o.userData.casts ??= o.castShadow) { o.castShadow = true; fixed.push(o); } }); me.root.visible = false;
     sun.shadow.needsUpdate = true; renderer.render(scene, camera); me.root.visible = true; for (const o of fixed) o.castShadow = false;
   };
-  measure(); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth; measure(); jump(); drawShadows(); });
+  measure(); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth;
+    const i = Math.max(0, stops.findLastIndex((q) => scrollY >= q.from)), next = (j: number) => stops[j + 1]?.from ?? stops[j].from + 1, u = (scrollY - stops[i].from) / (next(i) - stops[i].from);
+    measure(); scrollTo({ top: stops[i].from + u * (next(i) - stops[i].from), behavior: 'instant' }); jump(); drawShadows(); }); // stay at the same place on the lap
 
   // --- scrolling
   let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0, frames = 0; const shown = { side: 0.8 };
@@ -55,8 +58,8 @@ async function run() {
   // Menu links fly there: up over the circuit, across, and down behind the car, so you see where you went.
   let flight: { t: number; time: number; rise: number; eye: THREE.Vector3; yaw: number; pitch: number; fov: number; side: number; s: number } | null = null;
   const veil = $<HTMLElement>('.veil'), heading = new THREE.Euler(0, 0, 0, 'YXZ');
-  const go = (to: number) => {
-    const land = () => { scrollTo({ top: to ? stops[to].from + 2 : 0, behavior: 'instant' }); sections[to].querySelector<HTMLElement>('h2,h1')?.focus({ preventScroll: true }); };
+  const go = (to: number, focus = true) => {
+    const land = () => { scrollTo({ top: to ? stops[to].from + 2 : 0, behavior: 'instant' }); if (focus) sections[to].querySelector<HTMLElement>('h2,h1')?.focus({ preventScroll: true }); };
     if (to === place_.stop && place_.k > 0.98) return land();
     if (calm) { veil.classList.add('on'); setTimeout(() => { land(); jump(); veil.classList.remove('on'); }, 220); return; }
     heading.setFromQuaternion(camera.quaternion); const far = camera.position.distanceTo(shoot({ s: PLACES[to], stop: to, k: 1, out: false }, wide).eye);
@@ -66,6 +69,7 @@ async function run() {
     const to = sections.findIndex((x) => x.id === a.hash.slice(1)); if (to < 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault(); if (location.hash !== a.hash) history.pushState(null, '', a.hash); go(to);
   }));
+  document.addEventListener('focusin', (e) => { const el = e.target as HTMLElement, to = sections.findIndex((x) => x.contains(el)); if (to >= 0 && to !== place_.stop && el.matches('a:focus-visible, button:focus-visible')) go(to, false); }); // tabbing drives there too
   addEventListener('popstate', () => { const to = sections.findIndex((x) => x.id === location.hash.slice(1)); go(Math.max(0, to)); });
   history.scrollRestoration = 'manual';
 
@@ -79,7 +83,7 @@ async function run() {
   // --- the little map
   const dot = $<SVGCircleElement>('.map .dot'), done = [...document.querySelectorAll<SVGPathElement>('.map .done')], bounds = [0, STOP_AT[3] + 70, STOP_AT[5] + 90, LENGTH];
   const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.nav a[data-sector]')];
-  let shownStop = -1;
+  let shownStop = -1, shownSector = '-';
   const chart = (s: number) => {
     const p = line(s); dot.setAttribute('cx', p.x.toFixed(1)); dot.setAttribute('cy', p.z.toFixed(1));
     done.forEach((d, i) => { d.style.strokeDashoffset = String(1 - clamp((s - bounds[i]) / (bounds[i + 1] - bounds[i]), 0, 1)); });
@@ -112,12 +116,13 @@ async function run() {
       camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.fov = mix(flight.fov, now.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e);
     }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
-    camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * 0.23 * Math.abs(shown.side), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
+    camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.36 * Math.abs(shown.side) - 0.13), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
     spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(sunDir, 30);
 
-    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', words.toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
-    const current = words > 0.55 ? place_.stop : -1;
-    if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); const sector = sections[place_.stop].dataset.sector ?? ''; navLinks.forEach((a) => (a.dataset.sector === sector ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
+    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', words.toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
+    const current = words > (place_.out ? 0.94 : 0.55) ? place_.stop : -1;
+    if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
+    const sector = sections[place_.stop].dataset.sector ?? ''; if (sector !== shownSector) { shownSector = sector; navLinks.forEach((a) => (a.dataset.sector === sector ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); }
     if (!room.covers) renderer.render(scene, camera);
   };
   if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }

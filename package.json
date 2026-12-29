@@ -7,7 +7,7 @@
     "build": "astro check && astro build",
     "preview": "astro preview",
     "test": "node --test test/*.test.ts",
-    "models": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/models.py"
+    "models": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/models.py && pnpm dlx @gltf-transform/cli@4 meshopt public/models/car.glb public/models/car.glb"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^6.0.1",

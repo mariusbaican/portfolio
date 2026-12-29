@@ -33,6 +33,9 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Marius Baican, full-stack developer</title>
     <meta name="description" content={about} />
+    <meta property="og:title" content="Marius Baican, full-stack developer" />
+    <meta property="og:description" content={about} />
+    <meta property="og:type" content="website" />
     <meta name="theme-color" content="#1d2a17" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
@@ -43,7 +46,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <header class="nav">
       <a class="me" href="#start">Marius Baican</a>
       <nav aria-label="Main">
-        <a href="#brick-web" data-sector="projects">Projects</a><a href="#euronews" data-sector="experience">Experience</a><a href="#politehnica" data-sector="education">Education</a>
+        <a href="#brick-web" data-sector="projects">Projects</a><a href="#euronews" data-sector="experience">Experience</a><a href="#politehnica" data-sector="education">Education</a><a href="#contact" data-sector="contact">Contact</a>
         <a class="resume" href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
       </nav>
     </header>
@@ -58,7 +61,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
       </section>
       {checkpoints.map((c) => c.id === 'pallow' ? (
         <section class="stop flat" id="pallow" data-stop data-sector="projects">
-          <div class="hold"><div id="pallow-room">
+          <div class="hold"><div id="pallow-room" class="away">
             <div class="wall"></div>
             <div class="pallow-words">
               <h2 tabindex="-1"><img class="pallow-logo" src="/pallow/pallow.svg" alt="Pallow" width="215" height="54" /></h2>
@@ -84,7 +87,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
           </div></div>
         </section>
       ))}
-      <section class="stop last" id="contact" data-stop>
+      <section class="stop last" id="contact" data-stop data-sector="contact">
         <div class="hold"><div class="words">
           <h2 tabindex="-1">Let’s talk</h2>
           <p class="lead"><a href="mailto:marius.baican18@gmail.com">marius.baican18@gmail.com</a></p>
