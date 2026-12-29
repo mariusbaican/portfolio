@@ -6,7 +6,7 @@ import { live, seeded } from './look';
 export const AREA = 700;
 export const SECTOR_COLOURS = [0xd21f04, 0x1f5fc4, 0xf2a900], SECTORS = ['Projects', 'Experience', 'Education'];
 /** The boards in public/models/adverts.webp, top to bottom. */
-export const BRANDS = ['Supabase', 'Cloudflare', 'Tailwind CSS', 'Stripe', 'TypeScript', 'Astro', 'React', 'React Native', 'Next.js', 'Expo', 'SQLite', 'MDX', 'Kotlin', 'Java', 'Pallow', 'BrickBot', 'POLITEHNICA'];
+export const BRANDS = ['Supabase', 'Cloudflare', 'Tailwind CSS', 'Stripe', 'TypeScript', 'Astro', 'React', 'React Native', 'Next.js', 'Expo', 'SQLite', 'MDX', 'Kotlin', 'Java', 'Pallow', 'BrickBot', 'POLITEHNICA', 'BrickDocs'];
 /** Red: how close the road is. Green: where no grass grows. */
 export function zones(bare: { x: number; z: number; r: number }[], gravel: (side: number, i: number) => boolean, wallAt: (side: number, i: number) => number) {
   const N = 2048, k = N / AREA, el = document.createElement('canvas'); el.width = el.height = N; const c = el.getContext('2d')!; c.fillStyle = '#000'; c.fillRect(0, 0, N, N); c.globalCompositeOperation = 'lighter'; c.lineJoin = c.lineCap = 'round';
@@ -62,7 +62,7 @@ export function furniture({ clear, straight, loose, wallAt, small, adverts }: Ed
   /** The unbroken stretches of the lap where something is true, each as its places a metre or so apart. */
   const stretches = (on: (i: number) => boolean, step = 1) => { const got: number[][] = [], first = Array.from({ length: LENGTH }, (_, i) => i).find((i) => !on(i)); if (first === undefined) return [Array.from({ length: Math.ceil(LENGTH / step) + 1 }, (_, k) => Math.min(LENGTH - 1e-6, k * step))]; for (let k = 1, from = -1; k <= LENGTH; k++) { const i = first + k, yes = on(i % LENGTH); if (yes && from < 0) from = i; if (!yes && from >= 0) { const n = Math.max(1, Math.round((i - 1 - from) / step)); if (i - 1 > from) got.push(Array.from({ length: n + 1 }, (_, q) => from + ((i - 1 - from) * q) / n)); from = -1; } } return got; };
 
-  const themes = [['Supabase', 'Cloudflare', 'Stripe', 'Tailwind CSS'], ['Pallow', 'Expo', 'React Native', 'SQLite'], ['Astro', 'MDX', 'TypeScript'], ['Kotlin', 'Java'], ['React', 'Next.js'], ['BrickBot'], ['POLITEHNICA']].map((t) => t.map((n) => BRANDS.indexOf(n)));
+  const themes = [['Supabase', 'Cloudflare', 'Stripe', 'Tailwind CSS'], ['Pallow', 'Expo', 'React Native', 'SQLite'], ['BrickDocs', 'Astro', 'MDX', 'TypeScript'], ['Kotlin', 'Java'], ['React', 'Next.js'], ['BrickBot'], ['POLITEHNICA']].map((t) => t.map((n) => BRANDS.indexOf(n)));
   const corner = (i: number) => { let best = 0; STOP_AT.forEach((s, k) => { if (Math.abs(s - i) < Math.abs(STOP_AT[best] - i)) best = k; }); return best; };
   const beam = empty(), cap = empty(), concrete = empty(), belt = empty(), mesh = empty(), ads = empty(), posts: Place[] = [], poles: Place[] = [], tyres: Place[] = [], metres = (far: number, k: number): [number, number] => [far, k];
   const armco: [number, number][] = []; for (const y0 of [0.13, 0.46, 0.79]) for (const [o, h] of [[0.02, 0], [0.1, 0.05], [0.1, 0.1], [0.03, 0.155], [0.1, 0.21], [0.1, 0.26], [0.02, 0.31]]) armco.push([o, y0 + h]);
