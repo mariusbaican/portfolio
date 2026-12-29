@@ -1,8 +1,11 @@
 /** Turns a scroll position into a place on the lap. */
 export type Stop = { s: number; from: number; to: number }; // waits at s between scroll positions from and to
-export type Place = { s: number; stop: number; k: number }; // k: 0 following the car, 1 settled at the stop
+/** `k` runs from 0, following the car, to 1, settled at the stop. `out` is true while driving away from it. */
+export type Place = { s: number; stop: number; k: number; out: boolean };
 
-const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (t * (6 * t - 15) + 10); };
+export const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * t * (t * (6 * t - 15) + 10); };
+
+const soft = (t: number) => t * t * (3 - 2 * t);
 
 /** Pulls away, holds a steady speed, brakes. */
 export const ride = (u: number, a = 0.3) => {
@@ -12,12 +15,12 @@ export const ride = (u: number, a = 0.3) => {
 
 export function place(stops: Stop[], y: number): Place {
   const last = stops.length - 1;
-  if (y <= stops[0].to) return { s: stops[0].s, stop: 0, k: 1 };
-  if (y >= stops[last].from) return { s: stops[last].s, stop: last, k: 1 };
+  if (y <= stops[0].to) return { s: stops[0].s, stop: 0, k: 1, out: true };
+  if (y >= stops[last].from) return { s: stops[last].s, stop: last, k: 1, out: false };
   let i = 0;
   while (y > stops[i + 1].to) i++;
   const a = stops[i], b = stops[i + 1];
-  if (y >= b.from) return { s: b.s, stop: i + 1, k: 1 };
-  const u = (y - a.to) / (b.from - a.to);
-  return { s: a.s + (b.s - a.s) * ride(u), stop: u < 0.5 ? i : i + 1, k: u < 0.5 ? 1 - smooth(u / 0.36) : smooth((u - 0.6) / 0.4) };
+  if (y >= b.from) return { s: b.s, stop: i + 1, k: 1, out: y > (b.from + b.to) / 2 };
+  const u = (y - a.to) / (b.from - a.to), out = u < 0.4;
+  return { s: a.s + (b.s - a.s) * ride(u), stop: out ? i : i + 1, k: out ? 1 - soft(u / 0.4) : soft((u - 0.4) / 0.6), out };
 }

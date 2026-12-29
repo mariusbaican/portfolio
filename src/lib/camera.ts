@@ -1,0 +1,60 @@
+/** Where the camera is and what it looks at, for any place on the lap. No drawing here, so it can be tested. */
+import { Vector3 } from 'three';
+import { LENGTH, STOP_AT, at, curve, height, line } from './track.ts';
+import { smooth, type Place } from './timeline.ts';
+
+/** `side`: which way the picture slides to make room for the words. 1 right, -1 left, 0 not at all. */
+export type Shot = { eye: Vector3; look: Vector3; fov: number; side: number };
+/** The ground at a checkpoint. `inward` points to the inside of the corner, `view` is where Pallow's camera looks. */
+export type Site = { x: number; z: number; y: number; view: Vector3; inward: Vector3; ahead: Vector3; cx: number; cz: number };
+
+export const PALLOW = 2, PLACES = [0, ...STOP_AT, LENGTH], BOARD = { h: 17, y: 17 / 2 + 3.2 };
+export const SITES: Site[] = STOP_AT.map((s, i) => {
+  const p = at(s), right = i === 6 || curve(s) < 0 ? -1 : 1, deep = i === 6 ? 38 : 28; // -1: a left-hander
+  const inward = new Vector3(-p.dz * right, 0, p.dx * right), ahead = new Vector3(p.dx, 0, p.dz), x = p.x + inward.x * deep, z = p.z + inward.z * deep;
+  return { x, z, y: height(x, z), view: ahead.clone().multiplyScalar(right), inward, ahead, cx: p.x, cz: p.z };
+});
+
+const up = new Vector3(0, 1, 0), mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const TAU = Math.PI * 2;
+
+/** Behind the car and a little above it. */
+export function chase(s: number, wide: boolean, speed = 0): Shot {
+  const back = wide ? 14 : 18, car = line(s), a = line(s - back), c = at(s - back), b = line(s + 12);
+  return { eye: new Vector3(mix(a.x, c.x, 0.35), car.y + (wide ? 5.6 : 8), mix(a.z, c.z, 0.35)), look: new Vector3(b.x, b.y + 1, b.z), fov: (wide ? 40 : 50) + speed * 9, side: 0 };
+}
+
+/** Settled at a stop. On corners: in front of the car on the outside, looking back at it, with the miniature beyond. */
+export function rest(i: number, wide: boolean): Shot {
+  const car = line(PLACES[i]);
+  if (i === 0 || i === PLACES.length - 1)
+    return { eye: new Vector3(car.x + (wide ? 8.4 : 10.5), car.y + (wide ? 2.05 : 3.4), car.z + (wide ? 5.2 : 6.4)), look: new Vector3(car.x - 0.1, car.y + 0.62, car.z), fov: wide ? 34 : 44, side: 0.8 };
+  const s = SITES[i - 1];
+  if (i === PALLOW) { // square on to the board, exactly as far away as fills the screen
+    const look = new Vector3(s.x, s.y + BOARD.y, s.z);
+    return { eye: look.clone().addScaledVector(s.view, -BOARD.h / 2 / Math.tan((17 * Math.PI) / 180)), look, fov: 34, side: 0 };
+  }
+  const right = s.view.dot(s.ahead) > 0, far = wide ? 1 : 1.25;
+  const look = new Vector3(car.x, car.y + 2.4, car.z).addScaledVector(s.inward, wide ? 7 : 6).addScaledVector(s.ahead, -5);
+  const eye = new Vector3(car.x, 0, car.z).addScaledVector(s.ahead, 27 * far).addScaledVector(s.inward, -17 * far);
+  eye.y = Math.max(car.y, height(eye.x, eye.z)) + (wide ? 8.5 : 12);
+  return { eye, look, fov: wide ? 36 : 48, side: right ? -1 : 1 };
+}
+
+export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Shot {
+  const a = chase(s, wide, speed), b = rest(stop, wide), shot: Shot = { eye: new Vector3(), look: new Vector3(), fov: mix(a.fov, b.fov, k), side: b.side * k };
+  if (stop === PALLOW) { shot.eye.lerpVectors(a.eye, b.eye, k).addScaledVector(up, Math.sin(k * Math.PI) * 3); shot.look.lerpVectors(a.look, b.look, k); return shot; }
+  const p = line(s), car = new Vector3(p.x, p.y + 1, p.z);
+  if (out && stop) { // like a trackside camera: stay put, turn with the car as it goes by, then give chase
+    shot.eye.lerpVectors(a.eye, b.eye, k); shot.look.lerpVectors(car, b.look, smooth((k - 0.8) / 0.2)).lerp(a.look, 1 - smooth(k / 0.6));
+    const pass = Math.sin(k * Math.PI), away = SITES[stop - 1]; shot.eye.y = Math.max(shot.eye.y - pass * 3.4, height(shot.eye.x, shot.eye.z) + 2.5); if (away) shot.eye.addScaledVector(away.inward, -pass * 5); return shot;
+  }
+  // Coming in, and leaving the grid: swing wide round the outside of the car, between behind it and in front of it, always looking at it.
+  const site = SITES[stop - 1], right = site ? site.view.dot(site.ahead) > 0 : false, from = a.eye.clone().sub(car), q = line(PLACES[stop]), to = b.eye.clone().sub(new Vector3(q.x, q.y + 1, q.z));
+  const t0 = Math.atan2(from.z, from.x), t1 = Math.atan2(to.z, to.x) - Math.atan2(q.dz, q.dx) + Math.atan2(p.dz, p.dx), spin = right ? (((t1 - t0) % TAU) + TAU) % TAU : -((((t0 - t1) % TAU) + TAU) % TAU);
+  const turn = t0 + spin * k, reach = mix(Math.hypot(from.x, from.z), Math.hypot(to.x, to.z), k) + Math.sin(k * Math.PI) * 7;
+  shot.eye.set(car.x + Math.cos(turn) * reach, car.y + mix(from.y, to.y, k) + Math.sin(k * Math.PI) * 2, car.z + Math.sin(turn) * reach);
+  shot.eye.y = Math.max(shot.eye.y, height(shot.eye.x, shot.eye.z) + 2);
+  shot.look.lerpVectors(a.look, car, smooth(k / 0.35)).lerp(b.look, smooth((k - 0.6) / 0.4));
+  return shot;
+}

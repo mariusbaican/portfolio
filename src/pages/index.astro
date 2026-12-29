@@ -54,7 +54,6 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
           <p class="lead">I build web platforms, from the database to the interface.</p>
           <p>Open to internships, Bucharest or remote.</p>
           <p class="cue"><span class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="go">Scroll to drive</span><button class="rev" type="button">Rev the engine</button></p>
-          <p class="best" role="status"></p>
         </div></div>
       </section>
       {checkpoints.map((c) => c.id === 'pallow' ? (
@@ -74,7 +73,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
           </div></div>
         </section>
       ) : (
-        <section class="stop" id={c.id} data-stop data-sector={c.sector}>
+        <section class:list={["stop", { flip: c.id === "euronews" }]} id={c.id} data-stop data-sector={c.sector}>
           <div class="hold"><div class="words">
             <p class="sector">{c.label}</p>
             <h2 tabindex="-1" class:list={{ long: c.title.length > 16 }}>{c.title}</h2>
@@ -90,7 +89,6 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
           <h2 tabindex="-1">Let’s talk</h2>
           <p class="lead"><a href="mailto:marius.baican18@gmail.com">marius.baican18@gmail.com</a></p>
           <p class="links"><a href="https://linkedin.com/in/mariusbaican">LinkedIn</a><a href="https://github.com/mariusbaican">GitHub</a><a href="/resume.pdf" target="_blank" rel="noopener">Resume</a></p>
-          <p class="cue"><button class="again" type="button">Go again</button></p>
         </div></div>
       </section>
     </main>
@@ -99,7 +97,6 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
       {[0, 1, 2].map((i) => <path class={`done d${i}`} pathLength="1" d={path(cuts[i], cuts[i + 1])} />)}
       <circle class="dot" r="13" />
     </svg>
-    <p class="lap-time" aria-hidden="true">0:00.000</p>
     <script>import '../scene/main';</script>
   </body>
 </html>

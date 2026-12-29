@@ -1,20 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, LENGTH, STOP_AT, at, curve, distance, height } from '../lib/track';
+import { HALF, LENGTH, LINE, STOP_AT, at, curve, distance, height } from '../lib/track';
+import { PALLOW, PLACES, SITES, shoot } from '../lib/camera';
+import { place } from '../lib/timeline';
 import { grain, live, seeded } from './look';
 
 const std = (color: number, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) => live(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
 const up = new THREE.Vector3(0, 1, 0);
-
-/** The ground at a checkpoint: `inward` points to the inside of the corner, `view` is where the camera looks. */
-export type Site = { x: number; z: number; y: number; view: THREE.Vector3; inward: THREE.Vector3; cx: number; cz: number };
-export const SITES: Site[] = STOP_AT.map((s, i) => {
-  const p = at(s), right = i === 6 || curve(s) < 0 ? -1 : 1, deep = i === 6 ? 38 : 28; // -1: a left-hander
-  const inward = new THREE.Vector3(-p.dz * right, 0, p.dx * right), view = new THREE.Vector3(p.dx * right, 0, p.dz * right);
-  const x = p.x + inward.x * deep, z = p.z + inward.z * deep;
-  return { x, z, y: height(x, z), view, inward, cx: p.x, cz: p.z };
-});
 
 /** A strip that follows the road between two distances from its centre. */
 function strip(from: number, to: number, lift: number, mat: THREE.Material, on: (i: number) => boolean = () => true, rise = 0, tile = 6) {
@@ -72,7 +65,7 @@ function massing(i: number): THREE.BufferGeometry[] {
 
 export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group };
 
-export function buildWorld(trees: THREE.Group, small: boolean): World {
+export function buildWorld(trees: THREE.Group, small: boolean, wide: boolean): World {
   const group = new THREE.Group(), rnd = seeded(11);
   const [speckle, speckleN] = grain(512, [[256, 0.5], [128, 0.3], [32, 0.2]], 3, 1.7), [turf, turfN] = grain(512, [[256, 0.45], [96, 0.35], [24, 0.2]], 8, 5);
 
@@ -98,25 +91,35 @@ export function buildWorld(trees: THREE.Group, small: boolean): World {
 
   // --- the road
   const road = live(new THREE.MeshStandardMaterial({ roughness: 0.82, normalMap: speckleN, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 0.7 }), {
-    uniforms: { uGrit: { value: speckle } }, vertexHead: 'varying vec2 vR; varying vec3 vW;', vertex: 'vR = uv; vW = position;', fragmentHead: 'varying vec2 vR; varying vec3 vW; uniform sampler2D uGrit; float wear;',
-    colour: `{ float g = texture2D( uGrit, vW.xz / 2.6 ).r, x = vR.x * 2. - 1., along = vR.y * 6.; float line = .30 * sin( along / 61. ) + .12 * sin( along / 23. );
+    uniforms: { uGrit: { value: speckle } }, vertexHead: 'attribute float ideal; varying float vI; varying vec2 vR; varying vec3 vW;', vertex: 'vI = ideal; vR = uv; vW = position;',
+    fragmentHead: `#define HALF ${HALF.toFixed(3)}\n#define LAP ${LENGTH.toFixed(1)}\n#define POLE ${LINE[0].toFixed(3)}\n` + 'varying float vI; varying vec2 vR; varying vec3 vW; uniform sampler2D uGrit; float wear; float within( float v, float a, float b, float w ) { return smoothstep( a - w, a + w, v ) * ( 1. - smoothstep( b - w, b + w, v ) ); }',
+    colour: `{ float g = texture2D( uGrit, vW.xz / 2.6 ).r, x = vR.x * 2. - 1., along = vR.y * 6.; float line = vI;
       wear = exp( -pow( ( abs( x - line ) - .12 ) * 9., 2. ) ) * .8 + exp( -pow( ( x - line ) * 2.6, 2. ) ) * .5; wear *= .75 + .5 * vn( vec2( x * 9., along / 14. ) );
-      vec3 c = vec3( .074, .070, .064 ) * ( .62 + .78 * g ) * ( .88 + .28 * vn( vW.xz / 9. ) ); c *= 1. - .42 * wear; c *= .93 + .07 * step( .5, fract( along / 96. ) ); diffuseColor.rgb = c; }`,
+      vec3 c = vec3( .074, .070, .064 ) * ( .62 + .78 * g ) * ( .88 + .28 * vn( vW.xz / 9. ) ); c *= 1. - .42 * wear; c *= .93 + .07 * step( .5, fract( along / 96. ) ); 
+      float side = x * HALF, ws = fwidth( side ), wl = fwidth( along ), paint = within( abs( side ), HALF - .32, HALF - .1, ws );                      // edge lines
+      float lap = along > LAP * .5 ? along - LAP : along;                                              // the grid, painted on
+      for ( int i = 0; i < 7; i ++ ) { float f = 3.1 - float( i ) * 9., q = i == 0 ? POLE : ( i % 2 == 0 ? -2.7 : 2.7 ); if ( i > 0 && POLE < 0. ) q = -q;
+        paint = max( paint, max( within( lap, f - .16, f, wl ) * within( abs( side - q ), -1., 1.35, ws ), within( lap, f - 1.5, f, wl ) * within( abs( side - q ), 1.2, 1.35, ws ) ) ); }
+      c = mix( c, vec3( .74, .72, .67 ) * ( .8 + .3 * g ), paint * .92 );
+      vec2 sq = vec2( ( lap - 4.2 ) / .72, ( side + HALF ) / .72 ); float chq = within( lap, 4.2, 5.64, wl ) * step( abs( side ), HALF - .1 ), odd = mod( floor( sq.x ) + floor( sq.y ), 2. );
+      c = mix( c, mix( vec3( .012 ), vec3( .78, .76, .71 ), odd ) * ( .8 + .3 * g ), chq ); wear *= 1. - chq;
+      diffuseColor.rgb = c; }`,
     rough: 'roughnessFactor -= .1 * wear;',
   });
   const roadMesh = strip(-HALF, HALF, 0.07, road);
-  const ruv = roadMesh.geometry.attributes.uv; // the bumps need square tiles, the shader wants 0 to 1 across
-  roadMesh.geometry.attributes.uv = ruv; speckleN.repeat.set(5, 2.4); group.add(roadMesh);
+  roadMesh.geometry.setAttribute('ideal', new THREE.Float32BufferAttribute(Array.from({ length: (LENGTH + 1) * 2 }, (_, i) => LINE[(i >> 1) % LENGTH] / HALF), 1)); speckleN.repeat.set(5, 2.4); group.add(roadMesh);
 
   const bend = (i: number, reach: number) => { let m = 0; for (let k = -reach; k <= reach; k += 3) { const c = curve(i + k); if (Math.abs(c) > Math.abs(m)) m = c; } return m; };
   const tight = Array.from({ length: LENGTH }, (_, i) => bend(i, 12)), near = Array.from({ length: LENGTH }, (_, i) => bend(i, 30));
   const quiet = (i: number) => STOP_AT.every((s, k) => k === 1 || Math.abs(i - s) > (k === 6 ? 95 : 62)); // nothing busy behind the words
   const white = std(0xe9e6dd, 0.55), red = std(0xd0260f, 0.5), gravel = live(new THREE.MeshStandardMaterial({ color: 0xc3a57a, roughness: 1, map: speckle, normalMap: turfN }));
   const apron = live(new THREE.MeshStandardMaterial({ color: 0x5b5c60, roughness: 0.9, map: speckle }));
+  // Kerbs go where cars use them: inside each corner, and outside where the racing line runs wide.
+  const used = [-1, 1].map((side) => LINE.map((o) => (o * side > HALF - 1.6 ? 1 : 0))), beside = (side: number, i: number, reach: number) => { for (let k = -reach; k <= reach; k++) if (used[side < 0 ? 0 : 1][(i + k + LENGTH) % LENGTH]) return true; return false; };
+  const kerbed = (side: number, i: number) => beside(side, i, 7) && Math.abs(near[i % LENGTH]) > 0.0075, apronAt = (side: number, i: number) => beside(side, i, 20) && Math.abs(near[i % LENGTH]) > 0.004;
   for (const side of [-1, 1]) {
-    group.add(strip(side * (HALF - 0.32), side * (HALF - 0.1), 0.09, white));
-    for (const [k, m] of [red, white].entries()) group.add(strip(side * (HALF - 0.05), side * (HALF + 1.15), 0.1, m, (i) => Math.abs(tight[i]) > 0.011 && (i >> 1) % 2 === k));
-    group.add(strip(side * (HALF - 0.1), side * (HALF + 2.6), 0.045, apron, (i) => Math.abs(near[i]) > 0.008));
+    for (const [k, m] of [red, white].entries()) group.add(strip(side * (HALF - 0.05), side * (HALF + 1.15), 0.1, m, (i) => kerbed(side, i) && (i >> 1) % 2 === k));
+    group.add(strip(side * (HALF - 0.1), side * (HALF + 2.6), 0.045, apron, (i) => apronAt(side, i)));
     const outside = (i: number) => quiet(i) && Math.sign(near[i]) === -side && Math.abs(near[i]) > 0.012;
     group.add(strip(side * (HALF + 2.6), side * (HALF + 10), 0.035, gravel, outside, 0, 7));
   }
@@ -129,10 +132,7 @@ export function buildWorld(trees: THREE.Group, small: boolean): World {
   const steel = std(0x2a2d33, 0.4, { metalness: 0.6 }), concrete = std(0xb9b5ab, 0.85), bright = std(0xe8401c, 0.45);
   group.add(strip(HALF + 4, HALF + 4, 0, std(0xd8d4c9, 0.8, { side: THREE.DoubleSide }), straight, 1.1), strip(-HALF - 4, -HALF - 4, 0, std(0xd8d4c9, 0.8, { side: THREE.DoubleSide }), straight, 1.1));
   const line = at(0), y0 = height(line.x, line.z), start = new THREE.Group(); start.position.set(line.x, y0, line.z); group.add(start);
-  const chequer = canvas(64, 512, (c) => { for (let i = 0; i < 2; i++) for (let j = 0; j < 16; j++) { c.fillStyle = (i + j) % 2 ? '#15171b' : '#f2efe6'; c.fillRect(i * 32, j * 32, 32, 32); } });
-  const flagLine = new THREE.Mesh(new THREE.PlaneGeometry(1.5, HALF * 2 - 0.7), live(new THREE.MeshStandardMaterial({ map: chequer, roughness: 0.7 }))); flagLine.rotation.x = -Math.PI / 2; flagLine.position.set(4, 0.12, 0); flagLine.receiveShadow = true; start.add(flagLine);
-  for (let k = 0; k < 7; k++) { const slot = new THREE.Mesh(mergeGeometries([[-1.4, 0.0, 0.16, 2.9], [-2.2, 1.4, 1.7, 0.16], [-2.2, -1.4, 1.7, 0.16]].map(([x, z, w, d]) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); return g; })), white); const px = 2.6 - k * 9, pz = k % 2 ? -2.7 : 2.7; slot.position.set(px, height(line.x + px, line.z + pz) - y0 + 0.1, pz); slot.receiveShadow = true; start.add(slot); }
-  start.add(solid([box(0.5, 8, 0.5, 9, 0, -9.4), box(0.5, 8, 0.5, 9, 0, 9.4), box(0.5, 8, 0.5, 10.6, 0, -9.4), box(0.5, 8, 0.5, 10.6, 0, 9.4), box(2.4, 1.6, 20, 9.8, 7.4, 0)], steel));
+  start.add(solid([box(0.5, 8, 0.5, 9, 0, -9.4), box(0.5, 8, 0.5, 10.6, 0, -9.4), box(2.4, 1.6, 17, 9.8, 7.4, -1.6), rod([9.8, 13, -9.4], [9.8, 9, 4], 0.09), box(0.5, 5, 0.5, 9.8, 8, -9.4)], steel));
   const lamps = solid([-3.2, -1.6, 0, 1.6, 3.2].flatMap((z) => [0, 1].map((k) => { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.12, 20); g.rotateZ(Math.PI / 2); g.translate(8.55, 7.8 + k * 0.75, z); return g; })), live(new THREE.MeshStandardMaterial({ color: 0x300500, emissive: 0xff2200, emissiveIntensity: 2.4 }))); start.add(lamps);
   const stand = (length: number) => {
     const g: THREE.BufferGeometry[] = [], rows = 11;
@@ -145,18 +145,18 @@ export function buildWorld(trees: THREE.Group, small: boolean): World {
     crowd.count = n; crowd.receiveShadow = true; o.add(crowd); return o;
   };
   for (const x of [-46, 14, 74]) { const s = stand(52), px = line.x + x, pz = line.z - 17; s.position.set(px, height(px, pz) - 0.4, pz); group.add(s); }
-  // flags along the straight
+  // flags on the grandstand roofs
   const cloth = new THREE.PlaneGeometry(2.6, 1.7, 14, 6); cloth.translate(1.3, 0, 0);
   const wave = 'float w = position.x / 2.6; transformed.z += sin( position.x * 2.4 - uTime * 6. + instanceMatrix[3].x ) * .28 * w; transformed.y -= .25 * w * w;';
   const flags = new THREE.InstancedMesh(cloth, live(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7 }), { vertex: wave }), 26), poles: THREE.BufferGeometry[] = [], fm = new THREE.Matrix4();
-  for (let k = 0; k < 26; k++) { const x = line.x - 82 + k * 9, z = line.z + 13.5, y = height(x, z); poles.push(rod([x, y, z], [x, y + 7.4, z], 0.06)); flags.setMatrixAt(k, fm.makeRotationY(-0.35).setPosition(x, y + 6.4, z)); flags.setColorAt(k, new THREE.Color([0xe8401c, 0xf4efe2, 0xf5b82e][k % 3])); }
+  for (let k = 0; k < 26; k++) { const x = line.x - 68 + k * 6.6, z = line.z - 22, y = height(line.x - 46 + Math.round((x - line.x + 46) / 60) * 60, line.z - 17) + 11.2; poles.push(rod([x, y, z], [x, y + 4.4, z], 0.05)); flags.setMatrixAt(k, fm.makeRotationY(-0.35).setPosition(x, y + 3.4, z)); flags.setColorAt(k, new THREE.Color([0xe8401c, 0xf4efe2, 0xf5b82e][k % 3])); }
   flags.castShadow = true; group.add(flags, solid(poles, steel));
 
   // --- checkpoints
   const card = std(0xe9e4d8, 0.9);
   SITES.forEach((s, i) => {
     if (i === 1) return;
-    const m = solid(massing(i), card); m.position.set(s.x, s.y - 0.25, s.z); const face = s.view.clone().multiplyScalar(-0.8).addScaledVector(s.inward, -0.6); m.rotation.y = Math.atan2(face.x, face.z) - 0.35; m.scale.setScalar(0.84); group.add(m); dab(s.x, s.z, 23, 0.55);
+    const m = solid(massing(i), card); m.position.set(s.x, s.y - 0.25, s.z); const eye = shoot({ s: STOP_AT[i], stop: i + 1, k: 1, out: false }, wide).eye; m.rotation.y = Math.atan2(eye.x - s.x, eye.z - s.z) + (s.view.dot(s.ahead) > 0 ? 0.45 : -0.45); m.scale.setScalar(0.84); group.add(m); dab(s.x, s.z, 23, 0.55);
     const base = new THREE.Mesh(new RoundedBoxGeometry(28.5, 1.4, 25, 3, 0.3), concrete); base.position.copy(m.position).y -= 0.55; base.rotation.y = m.rotation.y; base.receiveShadow = base.castShadow = true; group.add(base);
   });
   // --- Pallow's billboard. Its size depends on the screen, so main.ts sets the scale.
@@ -164,7 +164,10 @@ export function buildWorld(trees: THREE.Group, small: boolean): World {
   const board = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false })); frame.add(board); dab(b.x, b.z, 16, 0.5);
 
   // --- trees, kept off the road, the miniatures and the ground that text sits on
-  const clearOf = (x: number, z: number) => distance(x, z) > 21 && !(Math.abs(z - line.z) < 42 && x > -110 && x < 130) && SITES.every((s) => Math.hypot(x - s.x, z - s.z) > 31 && Math.hypot(x - s.cx + s.inward.x * 24 - s.view.x * 22, z - s.cz + s.inward.z * 24 - s.view.z * 22) > 44 && Math.hypot(x - s.cx + s.view.x * 40 + s.inward.x * 14, z - s.cz + s.view.z * 40 + s.inward.z * 14) > 46);
+  const kept = new Set<number>(), cell = (x: number, z: number) => Math.floor(x / 4 + 500) * 1000 + Math.floor(z / 4 + 500), keep = (x: number, z: number, r: number) => { for (let a = -r; a <= r; a += 4) for (let b = -r; b <= r; b += 4) if (a * a + b * b <= r * r) kept.add(cell(x + a, z + b)); };
+  const way = PLACES.map((s, i) => ({ s, from: i * 2760, to: i * 2760 + 690 })), dir = new THREE.Vector3();
+  for (let y = 0; y < way[way.length - 1].from; y += 30) { const p = place(way, y), v = shoot(p, wide), reach = v.eye.distanceTo(v.look) * (p.stop === PALLOW ? 1 : 0.9); dir.subVectors(v.look, v.eye).normalize(); for (let d = 0; d < reach; d += 8) keep(v.eye.x + dir.x * d, v.eye.z + dir.z * d, 8 + d * 0.12); }
+  const clearOf = (x: number, z: number) => !kept.has(cell(x, z)) && distance(x, z) > 21 && !(Math.abs(z - line.z) < 42 && x > -110 && x < 130) && SITES.every((s) => Math.hypot(x - s.x, z - s.z) > 27);
   const kinds = ['tree0', 'tree1', 'tree2', 'tree3', 'far0', 'far1', 'far2', 'far3'].map((name) => trees.getObjectByName(name)!).map((t) => { const part = (name: string) => t.children.find((c) => c.name.startsWith(name)) as THREE.Mesh; return { leaves: part('leaves'), trunk: part('trunk') }; });
   const spots: { x: number; z: number; r: number; kind: number }[] = [], want = small ? 420 : 900;
   for (let tries = 0; spots.length < want && tries < 30000; tries++) {

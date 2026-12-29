@@ -1,10 +1,8 @@
 import * as THREE from 'three';
-import { HALF, PACE, at, curve, height, wrap } from '../lib/track';
+import { height, line, lineCurve } from '../lib/track';
 import { live } from './look';
 
-type Livery = { base: number; flash: number; dark: number; helmet: number };
-export const MINE: Livery = { base: 0xf3efe4, flash: 0xe5330f, dark: 0x101216, helmet: 0xffc21a };
-export const RIVALS: Livery[] = [{ base: 0x12325e, flash: 0xf2c230, dark: 0x0c0d10, helmet: 0xf4efe2 }, { base: 0x0f5a49, flash: 0xe9e4d8, dark: 0x0c0d10, helmet: 0xe5330f }, { base: 0x1b1c20, flash: 0xb9c0c8, dark: 0x0c0d10, helmet: 0x58a6d6 }];
+const PAINT = { base: 0xf3efe4, flash: 0xe5330f, dark: 0x101216, helmet: 0xffc21a };
 
 const letters = () => {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d')!;
@@ -18,17 +16,18 @@ export class Car {
   root = new THREE.Group();
   body: THREE.Object3D;
   wheels: { hub: THREE.Object3D; spin: THREE.Object3D; front: boolean }[] = [];
-  s = 0; v = 0; lane = 0; roll = 0; pitch = 0; steer = 0; shake = 0;
+  s = 0; v = 0; roll = 0; pitch = 0; steer = 0; shake = 0;
   private turn = 0;
   private lamp: THREE.MeshStandardMaterial;
 
-  constructor(model: THREE.Group, livery: Livery, own: boolean) {
+  constructor(m: THREE.Group) {
+    const livery = PAINT;
     mark ??= letters();
     const carbonMap = new THREE.DataTexture(weave, 4, 4); carbonMap.wrapS = carbonMap.wrapT = THREE.RepeatWrapping; carbonMap.needsUpdate = true;
     const paint = live(new THREE.MeshPhysicalMaterial({ roughness: 0.38, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.1 }), {
-      uniforms: { uBase: { value: new THREE.Color(livery.base) }, uFlash: { value: new THREE.Color(livery.flash) }, uDark: { value: new THREE.Color(livery.dark) }, uMark: { value: mark }, uOwn: { value: own ? 1 : 0 } },
+      uniforms: { uBase: { value: new THREE.Color(livery.base) }, uFlash: { value: new THREE.Color(livery.flash) }, uDark: { value: new THREE.Color(livery.dark) }, uMark: { value: mark } },
       vertexHead: 'varying vec3 vO; varying vec3 vNo;', vertex: 'vO = position; vNo = normal;',
-      fragmentHead: 'varying vec3 vO; varying vec3 vNo; uniform vec3 uBase, uFlash, uDark; uniform sampler2D uMark; uniform float uOwn; float edge( float d ) { return clamp( .5 - d / max( fwidth( d ), 1e-5 ), 0., 1. ); }',
+      fragmentHead: 'varying vec3 vO; varying vec3 vNo; uniform vec3 uBase, uFlash, uDark; uniform sampler2D uMark; float edge( float d ) { return clamp( .5 - d / max( fwidth( d ), 1e-5 ), 0., 1. ); }',
       colour: `{ float x = vO.x, y = vO.y, z = abs( vO.z ); vec3 c = uBase;
         c = mix( c, uFlash, edge( 1.75 - x ) );                                  // nose
         c = mix( c, uDark, edge( abs( x - 1.66 ) - .035 ) * edge( z - .4 ) );
@@ -36,7 +35,7 @@ export class Car {
         c = mix( c, uDark, edge( abs( x + .90 + ( y - .4 ) * .9 ) - .022 ) * edge( y - .60 - ( x + .3 ) * .24 ) );
         c = mix( c, uFlash, edge( .80 - y ) * edge( -.62 - x ) * edge( z - .3 ) );
         c = mix( c, uDark, edge( y - .235 + ( x - .4 ) * .02 ) * edge( z - .85 ) );
-        if ( z > .52 && x < .35 && x > -.75 ) { vec2 uv = vec2( ( vO.z > 0. ? 1. : -1. ) * ( x + .20 ) / .62 + .5, ( y - .27 ) / .31 ); float m = texture2D( uMark, uv ).a; if ( uv.x > 0. && uv.x < 1. && uv.y > 0. && uv.y < 1. ) c = mix( c, uDark, m * uOwn ); }
+        if ( z > .52 && x < .35 && x > -.75 ) { vec2 uv = vec2( ( vO.z > 0. ? 1. : -1. ) * ( x + .20 ) / .62 + .5, ( y - .27 ) / .31 ); float m = texture2D( uMark, uv ).a; if ( uv.x > 0. && uv.x < 1. && uv.y > 0. && uv.y < 1. ) c = mix( c, uDark, m ); }
         diffuseColor.rgb = c; }`,
     });
     const M: Record<string, THREE.MeshStandardMaterial> = {
@@ -49,7 +48,6 @@ export class Car {
       light: live(new THREE.MeshStandardMaterial({ color: 0x400500, emissive: 0xff1800, emissiveIntensity: 0.4 })),
     };
     this.lamp = M.light;
-    const m = model.clone(true);
     m.traverse((o) => { if (o instanceof THREE.Mesh) { o.material = M[(o.material as THREE.Material).name] ?? M.carbon; o.castShadow = true; o.receiveShadow = true; } });
     this.body = m.getObjectByName('body')!;
     for (const n of ['FL', 'FR', 'RL', 'RR']) {
@@ -62,7 +60,7 @@ export class Car {
   update(s: number, dt: number, time: number, spin = 0) {
     const ds = s - this.s; this.s = s;
     const v = dt > 0 ? THREE.MathUtils.clamp(ds / dt, -140, 140) : 0, a = dt > 0 ? THREE.MathUtils.clamp((v - this.v) / dt, -60, 40) : 0; this.v = v;
-    const p = at(s), x = p.x - p.dz * this.lane, z = p.z + p.dx * this.lane, k = curve(s + 3), ease = 1 - Math.exp(-dt * 9);
+    const p = line(s), { x, z } = p, k = lineCurve(s + 3), ease = 1 - Math.exp(-dt * 9);
     this.steer += (THREE.MathUtils.clamp(-Math.atan(3.5 * k * 1.6), -0.4, 0.4) - this.steer) * ease;
     this.roll += (THREE.MathUtils.clamp(k * v * v * 0.0011, -0.035, 0.035) - this.roll) * ease;
     this.pitch += (THREE.MathUtils.clamp(a * 0.0007, -0.028, 0.02) - this.pitch) * ease;
@@ -76,11 +74,6 @@ export class Car {
     for (const w of this.wheels) { w.spin.rotation.z = w.front ? this.turn + (spin * time) / 0.345 : this.turn; if (w.front) w.hub.rotation.y = this.steer; }
     if (spin) for (const w of this.wheels) if (w.front) w.spin.rotation.z = -s / 0.345;
   }
-}
-
-/** The other cars: they lap by themselves on the far side of the road, so something always moves. */
-export class Rival extends Car {
-  drive(dt: number, time: number) { const s = this.s; this.lane = -HALF * 0.48; this.update(s + PACE[Math.floor(wrap(s))] * dt, dt, time); if (this.s > PACE.length) this.s -= PACE.length; }
 }
 
 /** Tyre smoke: soft puffs that grow, drift and fade. */
