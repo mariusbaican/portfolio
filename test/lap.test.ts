@@ -111,3 +111,8 @@ test('the film shows the nearest frame there is', async () => {
   const { nearest } = await import('../src/lib/film.ts'), list = [0, 8, 16, 24];
   for (const [n, i] of [[-5, 0], [0, 0], [4, 0], [4.1, 1], [8, 1], [19.9, 2], [21, 3], [99, 3]]) assert.equal(nearest(list, n), i, `frame ${n}`);
 });
+
+test('the car never jumps from one metre to the next', async () => {
+  const { line, LENGTH } = await import('../src/lib/track.ts');
+  for (let s = 0; s < LENGTH; s++) { const a = line(s - 1e-6), b = line(s + 1e-6), d = Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d < .001, `${d.toFixed(3)} m at ${s}`); }
+});

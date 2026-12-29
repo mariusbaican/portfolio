@@ -94,7 +94,9 @@ def materials():
     blot = n.range(n.noise(.42, 8.), .52, .78, 0., .42); c = n.mix(blot, c, (.022, .022, .022)); lay = n.math('GREATER_THAN', n.math('PINGPONG', n.math('ADD', along, 11.), 47.), 23.); c = n.mix(1., c, n.mix(lay, (1., 1., 1.), (.80, .80, .81)), 'MULTIPLY')
     seam = n.range(n.math('ABSOLUTE', n.math('SUBTRACT', side, n.math('ADD', .35, n.math('MULTIPLY', n.noise(.6), .05)))), .035, .012); c = n.mix(n.math('MULTIPLY', seam, .55), c, (.01, .01, .01))
     crack = n.range(n.new('TexVoronoi', {'Vector': n.where(), 'Scale': .16}, feature='DISTANCE_TO_EDGE').outputs[0], .012, .003); crack = n.math('MULTIPLY', crack, n.range(n.noise(.05, 2.), .5, .62)); c = n.mix(n.math('MULTIPLY', crack, .6), c, (.008, .008, .008))
-    rough = n.math('SUBTRACT', .86, n.math('MULTIPLY', groove, .3)); n.set(Base_Color=c, Roughness=rough); n.t.nodes['Bump'].inputs['Strength'].default_value = 1.; M['asphalt'] = n.mat
+    stones, wide = n.range(n.noise(16., 3.), .38, .64), n.range(n.noise(.21, 7.), .36, .66)  # coarse stones, and the uneven fading of old tarmac
+    c = n.mix(1., c, n.mix(stones, (.66, .66, .67), (1.42, 1.40, 1.36)), 'MULTIPLY'); c = n.mix(1., c, n.mix(wide, (.74, .75, .78), (1.26, 1.24, 1.2)), 'MULTIPLY')
+    rough = n.math('SUBTRACT', n.math('ADD', .74, n.math('MULTIPLY', wide, .16)), n.math('MULTIPLY', groove, .3)); n.set(Base_Color=c, Roughness=rough); n.t.nodes['Bump'].inputs['Strength'].default_value = 1.; M['asphalt'] = n.mat
     n = Nodes('paint_line'); wear = n.range(n.noise(7., 9.), .38, .62); n.set(Base_Color=n.mix(n.math('MULTIPLY', wear, .5), (.72, .71, .67), (.16, .155, .15)), Roughness=.6, Normal=n.new('Bump', {'Strength': .5, 'Distance': .004, 'Height': n.noise(60.)}).outputs[0]); M['line'] = n.mat
     n = Nodes('kerb'); along, across = n.attr('along'), n.attr('side'); odd = n.math('GREATER_THAN', n.math('PINGPONG', along, 2.), 1.); chips = n.range(n.noise(5., 10.), .56, .72); scuff = n.range(n.noise(.8, 6.), .4, .75)
     c = n.mix(odd, (.52, .022, .008), (.74, .72, .67)); c = n.mix(n.math('MULTIPLY', chips, .8), c, (.24, .23, .21)); c = n.mix(n.math('MULTIPLY', n.math('MULTIPLY', scuff, n.range(across, .75, .1)), .72), c, (.025, .024, .024))
@@ -347,7 +349,7 @@ def yard():
         b.box('concrete', *sorted((s * 3.0, s * 5.6)), -3.4, -2.2, 0, .5); b.box('soil', *sorted((s * 3.1, s * 5.5)), -3.3, -2.3, .4, .52); b.box('timber', *sorted((s * 3.2, s * 5.4)), -3.85, -3.45, .4, .47)
         for x in (3.4, 5.2): b.box('frame', s * x - .05, s * x + .05, -3.8, -3.5, 0, .4)
     b.done()
-    for text, size, at, mat, w in (('BrickBot', .78, (0, -10.6, 4.06), 'glow', 6.8), ('CMS', .85, (0, 4.36, 3.4), 'glow', 3.2), ('Site', .66, (-9.1, 2.44, 3.5), 'glow', 4), ('Parts', .72, (9.1, 2.56, 3.55), 'glow', 4), ('Links', .6, (-10.2, -5.65, 3.55), 'glow', 4), ('Donate', .56, (10.2, -5.8, 3.4), 'glow', 4.6)): words(text, size, at, mat, e, .04, width=w)
+    for text, size, at, mat, w in (('BrickBot', .78, (0, -10.6, 4.06), 'glow', 6.8), ('CMS', .85, (0, 4.36, 3.4), 'glow', 3.2), ('Site', .74, (-9.1, -.96, 6.12), 'dark', 4), ('Parts', .62, (9.1, -.94, 5.64), 'glow', 4), ('Links', .6, (-10.2, -5.65, 3.55), 'glow', 4), ('Donate', .56, (10.2, -5.8, 3.4), 'glow', 4.6)): words(text, size, at, mat, e, .04, width=w)
     for x, y in ((-5.4, -7.8), (5.4, -7.8), (-4.9, 1.), (4.9, 1.)): rod('pole', (x, y, 0), (x, y, 4.1), .05, 'frame', e, r2=.035); q = Build(e); q.box('frame', x - .32, x + .32, y - .09, y + .09, 4.1, 4.17); q.box('lamp', x - .28, x + .28, y - .06, y + .06, 4.08, 4.1); q.done(0)
     bpy.context.view_layer.update(); return e
 
@@ -372,6 +374,26 @@ def greener():
             src = b.inputs['Base Color'].links[0].from_socket; k = t.nodes.new('ShaderNodeMix'); k.data_type = 'RGBA'; k.blend_type = 'MULTIPLY'; k.inputs[0].default_value = 1; k.inputs[7].default_value = tint; t.links.new(src, k.inputs[6]); t.links.new(k.outputs[2], b.inputs['Base Color'])
 
 
+def lawn(kinds, x, z, size, yaw, pick, wild, cell, whole, tiles=64):
+    """Two million clumps of grass, most of them planted as square metres of turf: Blender prepares every copy again for every frame, which took longer than drawing them.
+    The turf is cut from the lawn itself, and each square gets a piece as dense, tall and wild as what belongs there. Squares cut by an edge keep their separate clumps."""
+    pickr = np.random.default_rng(5); order = np.argsort(cell[whole], kind='stable'); i = np.flatnonzero(whole)[order]; ids, first, n = np.unique(cell[i], return_index=True, return_counts=True)
+    kind_of = np.stack([np.log(n) * 2, np.add.reduceat(size[i], first) / n * 4, np.add.reduceat(wild[i], first) / n * 4], 1); chosen = [int(pickr.integers(len(ids)))]; gap = np.full(len(ids), 1e9)
+    for _ in range(tiles // 2 - 1): gap = np.minimum(gap, ((kind_of - kind_of[chosen[-1]]) ** 2).sum(1)); chosen.append(int(gap.argmax()))  # half of them as different as can be, half as they come
+    chosen = np.array(chosen + pickr.choice(len(ids), tiles - len(chosen), replace=False).tolist()); turf = []
+    for t in chosen:
+        made = []
+        for j in i[first[t]:first[t] + n[t]]:
+            o = bpy.data.objects.new('clump', kinds[pick[j]].data); scene.collection.objects.link(o); o.location = (x[j] % 1 - .5, .5 - z[j] % 1, 0); o.rotation_euler = (0, 0, yaw[j]); o.scale = (size[j],) * 3; made.append(o)
+        made[0].data = made[0].data.copy()
+        with bpy.context.temp_override(active_object=made[0], object=made[0], selected_objects=made, selected_editable_objects=made): bpy.ops.object.join()
+        o = made[0]; bpy.context.view_layer.update(); o.data.transform(o.matrix_world); o.scale = (1, 1, 1); turf.append(o)
+    far = ((kind_of[:, None] - kind_of[chosen][None]) ** 2).sum(2); best = np.argsort(far, 1)[:, :3]; which = best[np.arange(len(ids)), pickr.integers(0, 3, len(ids))]
+    cx, cz = np.floor(x[i[first]]) + .5, np.floor(z[i[first]]) + .5; turn = pickr.integers(0, 4, len(ids)) * math.pi / 2; gx, gy = height(cx + .5, cz) - height(cx - .5, cz), height(cx, cz - .5) - height(cx, cz + .5); c, s = np.cos(turn), np.sin(turn)
+    scatter('turf', turf, np.stack([cx, -cz, height(cx, cz) - .035], 1), np.ones(len(ids)), turn, which, np.stack([np.arctan(gy * c - gx * s), -np.arctan(gx * c + gy * s)], 1))
+    k = ~whole; scatter('grass', kinds, np.stack([x[k], -z[k], height(x[k], z[k]) - .035], 1), size[k], yaw[k], pick[k]); print('turf', len(ids), 'clumps', k.sum(), 'instead of', len(x))
+
+
 def nature(e):
     eyes = np.array([[q['eye'][0], q['eye'][2]] for q in D['frames'][::12]]); inv = np.array(e.matrix_world.inverted())
     def in_yard(x, z, m=0.): lx = inv[0, 0] * x - inv[0, 1] * z + inv[0, 3]; ly = inv[1, 0] * x - inv[1, 1] * z + inv[1, 3]; return (np.abs(lx) < 14.2 + m) & (ly > -11.2 - m) & (ly < 12.6 + m)
@@ -379,9 +401,9 @@ def nature(e):
     n = 9200000; x = rng.uniform(75, 300, n).astype(np.float32); z = rng.uniform(20, 215, n).astype(np.float32); d = np.full(n, 1e9, np.float32)
     for q in eyes: d = np.minimum(d, np.hypot(x - q[0], z - q[1]))
     keep = rng.random(n) < np.clip(1.25 - d / 34, .09, 1); x, z, d = x[keep], z[keep], d[keep]; off, s = to_road(x, z); a = np.abs(off); wall = np.where(off * IN < 0, np.abs([outer(q) for q in s]), HALF + 5.6); bed = np.array([(trap(q) - .15) / .85 for q in s]); out = off * IN < 0
-    near = HALF + np.where(((~out) & (s > STOP - 35) & (s < STOP + 31)) | (out & (((s > STOP + 41) & (s < STOP + 105)) | ((s > STOP - 109) & (s < STOP - 59)))), 1.3, .12); ok = (a > near) & ~in_yard(x, z) & ~(out & (bed > .0) & (a > HALF + 3.1) & (a < HALF + 3.1 + (wall - 1.6 - HALF - 3.1) * bed)); x, z, d, a, wall = x[ok], z[ok], d[ok], a[ok], wall[ok]
+    near = HALF + np.where(((~out) & (s > STOP - 35) & (s < STOP + 31)) | (out & (((s > STOP + 41) & (s < STOP + 105)) | ((s > STOP - 109) & (s < STOP - 59)))), 1.3, .12); ok = (a > near) & ~in_yard(x, z) & ~(out & (bed > .0) & (a > HALF + 3.1) & (a < HALF + 3.1 + (wall - 1.6 - HALF - 3.1) * bed)); cell = (np.floor(x) * 1000 + np.floor(z)).astype(np.int64); whole = ~np.isin(cell, cell[~ok]); cell, whole = cell[ok], whole[ok]; x, z, d, a, wall = x[ok], z[ok], d[ok], a[ok], wall[ok]
     wild = smooth((a - wall - .2) / 1.5); lush = .5 + .5 * np.sin(x * .13 + 1.7 * np.sin(z * .09)) * np.cos(z * .11); size = (.72 + .6 * wild) * (.75 + .5 * rng.random(len(x))) * (.85 + .3 * lush) * np.clip(.7 + d / 42, 1, 2.2)
-    names = [f'grass_medium_01_{k}_LOD1' for k in ('small_a', 'small_b', 'mid_b', 'mid_c', 'tiny_a', 'tiny_d', 'large_a', 'large_b', 'mid_a', 'tall_a', 'tall_b', 'tall_c')]; kinds = load('grass_medium_01', *names); short = rng.choice([0, 0, 1, 1, 2, 3, 4, 5], len(x)); tall = rng.integers(0, 12, len(x)); scatter('grass', kinds, np.stack([x, -z, height(x, z) - .035], 1), size, rng.uniform(0, 6.28, len(x)), np.where(rng.random(len(x)) < wild, tall, short)); print('grass', len(x))
+    names = [f'grass_medium_01_{k}_LOD1' for k in ('small_a', 'small_b', 'mid_b', 'mid_c', 'tiny_a', 'tiny_d', 'large_a', 'large_b', 'mid_a', 'tall_a', 'tall_b', 'tall_c')]; kinds = load('grass_medium_01', *names); short = rng.choice([0, 0, 1, 1, 2, 3, 4, 5], len(x)); tall = rng.integers(0, 12, len(x)); yaw = rng.uniform(0, 6.28, len(x)); lawn(kinds, x, z, size, yaw, np.where(rng.random(len(x)) < wild, tall, short), wild, cell, whole)
     m = 2600; x = rng.uniform(100, 290, m); z = rng.uniform(40, 200, m); off, s = to_road(x, z); w = np.where(off * IN < 0, np.abs([outer(q) for q in s]), HALF + 5.6); ok = (np.abs(off) > w + .8) & ~in_yard(x, z, .3); x, z = x[ok], z[ok]; kinds = load('dandelion_01', *[f'dandelion_01_{k}_LOD1' for k in 'abc']) + load('shrub_04', *[f'shrub_04_{k}_LOD1' for k in 'abcd']); scatter('weeds', kinds, np.stack([x, -z, height(x, z)], 1), rng.uniform(1., 2.4, len(x)), rng.uniform(0, 6, len(x)), rng.integers(0, 7, len(x)))
     # shrubs in the planters and along the back of the barriers
     bushes = load('searsia_lucida', *[f'searsia_lucida_{k}_LOD0' for k in 'abcde']); pts, size = [], []
