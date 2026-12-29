@@ -4,6 +4,7 @@ import { LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, line, lineCurve
 import { PerspectiveCamera, Vector3 } from 'three';
 import { PALLOW, PLACES, SITES, lens, shoot } from '../src/lib/camera.ts';
 import { place, type Stop } from '../src/lib/timeline.ts';
+import { revs } from '../src/scene/sound.ts';
 
 // The page as it is on a 900px tall screen: legs of 230vh, 110vh longer into a new sector.
 const LAP: Stop[] = (() => { let y = 0; return PLACES.map((s, i) => { const gate = [1, 5, 7].includes(i); if (i) y += 2070 + (gate ? 990 : 0); const from = y; y += 690; return { s, from, to: y, gate }; }); })();
@@ -82,4 +83,9 @@ for (const [W, H] of [[1440, 900], [1920, 1080], [1280, 720], [1024, 768], [390,
     const across = new Vector3().subVectors(v.eye, new Vector3(q.x, v.eye.y, q.z)).normalize().cross(new Vector3(0, 1, 0));
     for (const e of wide ? [-10, 10] : [-6, 6]) { const p = new Vector3(q.x, q.y + 4, q.z).addScaledVector(across, e).project(cam); assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 0.95, `corner ${i + 1}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`); if (wide) assert.ok(p.x * v.side > -0.3, `corner ${i + 1} is behind the words: ${p.x.toFixed(2)}`); }
   });
+});
+
+test('the engine note stays in range and drops back at every gear change', () => {
+  let drops = 0, before = revs(0); for (let v = 0; v <= 140; v += 0.1) { const r = revs(v); assert.ok(r > 0 && r <= 1, `${r} at ${v}`); if (r < before - 0.2) drops++; before = r; }
+  assert.equal(drops, 7);
 });

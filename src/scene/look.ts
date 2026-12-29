@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 
 /** Values every material shares: the clock, and how windy it is. */
-export const shared = { time: { value: 0 }, cheer: { value: 0 } };
+export const shared = { time: { value: 0 }, cheer: { value: 0 }, noise: { value: null as THREE.Texture | null } };
+{ // random values the shaders blend between: one lookup instead of four sums, and it is used many times per pixel
+  let a = 7; const d = Uint8Array.from({ length: 256 * 256 }, () => { a = (Math.imul(a, 1664525) + 1013904223) | 0; return a >>> 24; }), t = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; shared.noise.value = t;
+}
 
 // Clouds drift over the sun. Patched into three's own lighting so that every material gets the same shadow.
 const lighting = THREE.ShaderChunk.lights_fragment_begin.replace(
@@ -23,9 +26,9 @@ THREE.ShaderChunk.lights_fragment_begin = `${lighting.slice(0, spot)}
 #endif
 ${lighting.slice(spot + CALL.length)}`;
 export const CLOUD = `#define CLOUDS
-uniform float uTime;
+uniform float uTime; uniform sampler2D uNoise;
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
-float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h21( i ), h21( i + vec2( 1, 0 ) ), f.x ), mix( h21( i + vec2( 0, 1 ) ), h21( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); return texture2D( uNoise, ( i + f * f * ( 3. - 2. * f ) + .5 ) / 256. ).r; }
 float cloud( vec2 p ) { p = p / 95. + uTime * vec2( .045, .02 ); float n = vn( p ) * .62 + vn( p * 2.3 + 7. ) * .27 + vn( p * 5.1 ) * .11; return 1. - .62 * smoothstep( .52, .74, n ); }
 `;
 
@@ -34,7 +37,7 @@ type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colo
 /** Adds the clouds, and any extra lines, to one of three's materials. */
 export function live<T extends THREE.MeshStandardMaterial>(mat: T, x: Extra = {}): T {
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uCheer: shared.cheer }, x.uniforms);
+    Object.assign(s.uniforms, { uTime: shared.time, uCheer: shared.cheer, uNoise: shared.noise }, x.uniforms);
     s.fragmentShader = CLOUD + (x.fragmentHead ?? '') + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${x.rough ?? ''}`);
     s.vertexShader = `uniform float uTime; uniform float uCheer;\n${x.vertexHead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${x.vertex ?? ''}`);
   };
@@ -85,7 +88,7 @@ export function sky(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
 /** The sky you see: hazy at the edge of the world, deeper blue above, with slow streaks of cloud. */
 export function dome(haze: THREE.Color, sun: THREE.Vector3) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { haze: { value: haze }, sun: { value: sun }, uTime: shared.time },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { haze: { value: haze }, sun: { value: sun }, uTime: shared.time, uNoise: shared.noise },
     vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }',
     fragmentShader: CLOUD + `varying vec3 p; uniform vec3 haze, sun; void main() { vec3 d = normalize( p ); float y = max( d.y, 0. );
       float a = max( dot( d, sun ), 0. ); vec3 c = mix( haze, vec3( .10, .25, .52 ), smoothstep( -.01, .26, y ) ); c += vec3( 1., .55, .2 ) * ( pow( a, 6. ) * .35 + pow( a, 60. ) * .5 ) + vec3( 1., .8, .5 ) * smoothstep( .9994, .9998, a ) * 6.; vec2 q = d.xz / ( y + .16 ) * 1.4 + uTime * .006; float n = vn( q * vec2( 1., 2.4 ) ) * .55 + vn( q * 2.7 ) * .3 + vn( q * 6. ) * .15;

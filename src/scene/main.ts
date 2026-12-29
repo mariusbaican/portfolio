@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { GATES, LENGTH, height, line, sectorAt } from '../lib/track';
+import { GATES, LENGTH, height, line, lineCurve, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
 import { BOARD, PALLOW, PLACES, lens, shoot } from '../lib/camera';
 import { dome, shared, sky, sunlight } from './look';
 import { buildWorld } from './world';
 import { Car, Smoke } from './car';
 import { Room } from './pallow';
+import { Sound } from './sound';
 
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, mix = THREE.MathUtils.lerp, glide = (t: number) => t * t * t * (t * (6 * t - 15) + 10), clamp = THREE.MathUtils.clamp;
@@ -18,16 +19,18 @@ async function run() {
   let ratio = Math.min(devicePixelRatio, 1.75);
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // checking makes the browser wait for every shader
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.3;
-  const lights = [...document.querySelectorAll('.lights i')], step = (n: number) => lights.forEach((l, i) => l.classList.toggle('on', i < n));
+  // The five start lights show how far loading has got. They come on one at a time, then all go out and the lap is yours.
+  const sound = new Sound($('.sound'), calm), panel = $<HTMLElement>('.start-lights'), lamps = [...panel.querySelectorAll('i')]; let lit = 0, due = 0, allOn = () => {}; const full = new Promise<void>((r) => { allOn = r; });
+  const step = (n: number) => { due = n; }, tock = setInterval(() => { if (lit >= due) return; lamps[lit++].classList.add('on'); panel.setAttribute('aria-valuenow', String(lit)); sound.beep(); if (lit === 5) { clearInterval(tock); setTimeout(allOn, 420); } }, 190);
   step(1);
-  const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pictures = new THREE.TextureLoader(), [carModel, treeCol, treeNor] = await Promise.all([load.loadAsync('/models/car.glb'), pictures.loadAsync('/models/trees.webp'), pictures.loadAsync('/models/trees-n.webp'), document.fonts.load('900 40px "Anybody Variable"'), document.fonts.load('800 40px Gabarito')]);
-  step(2); await new Promise((r) => setTimeout(r));
+  const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pictures = new THREE.TextureLoader(), [carModel, treeCol, treeNor, adverts] = await Promise.all([load.loadAsync('/models/car.glb'), pictures.loadAsync('/models/trees.webp'), pictures.loadAsync('/models/trees-n.webp'), pictures.loadAsync('/models/adverts.webp'), document.fonts.load('900 40px "Anybody Variable"'), document.fonts.load('800 40px Gabarito')]);
+  adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; step(2); await new Promise((r) => setTimeout(r));
 
   const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.6, 0.42, 0.62).normalize();
   const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
   scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.75;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
-  const world = buildWorld(treeCol, treeNor, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
+  const world = buildWorld(treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
   const me = new Car(carModel.scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 
@@ -77,7 +80,7 @@ async function run() {
   const V3 = () => new THREE.Vector3(), eye = V3(), focus = V3(), tmp = V3();
   // --- things to play with
   const ray = new THREE.Raycaster(), hit = (e: PointerEvent | MouseEvent) => { ray.setFromCamera(new THREE.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2), camera); return ray.ray.distanceToPoint(me.root.position) < 2.4; };
-  const rev = () => { burn = 1.5; me.shake = 1; shared.cheer.value = 1; };
+  const rev = () => { burn = 1.5; sound.wake(); me.shake = 1; shared.cheer.value = 1; };
   document.addEventListener('click', (e) => { if (!room.shown && !(e.target as Element).closest('a,button') && hit(e)) rev(); });
   document.addEventListener('pointermove', (e) => { document.body.style.cursor = !room.shown && e.pointerType === 'mouse' && (hit(e) || over(e)) ? 'pointer' : ''; }, { passive: true });
   // Each corner's miniature: hover to aim, click to run it, drag sideways to turn the gears.
@@ -112,7 +115,7 @@ async function run() {
     me.update(flight ? mix(flight.s, s, glide(clamp(fly * 1.25, 0, 1))) : s, dt, time, burn > 0 ? 38 : 0);
     const braking = !flight && me.v > 22 && k > 0.02 && k < 0.6 && me.pitch < -0.004;
     if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < 2; j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back)); } }
-    smoke.update(dt);
+    smoke.update(dt); sound.update(me.v, lineCurve(me.s), braking, burn > 0, shared.cheer.value, room.covers);
 
     now = shoot(place_, wide, clamp(Math.abs(me.v) / 90, 0, 1));
     look.x += (pointer.x - look.x) * (1 - Math.exp(-dt * 4)); look.y += (pointer.y - look.y) * (1 - Math.exp(-dt * 4));
@@ -140,8 +143,8 @@ async function run() {
   };
   if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }
   jump(); me.s = place(stops, y).s; await renderer.compileAsync(scene, camera); drawShadows(); step(5);
-  requestAnimationFrame((t) => { last = t - 16; frame(t); setTimeout(() => root.classList.add('ready'), 250); });
-  if (import.meta.env.DEV) Object.assign(window, { debug: { renderer, me, room, scene, camera, stops, get slow() { return slow; }, get ratio() { return ratio; }, get stop() { return place_; }, get flight() { return flight; } } });
+  await full; requestAnimationFrame((t) => { last = t - 16; frame(t); panel.classList.add('out'); sound.go(); root.classList.add('ready'); setTimeout(() => panel.remove(), 1600); });
+  if (import.meta.env.DEV) Object.assign(window, { debug: { sound, renderer, me, room, scene, camera, stops, get slow() { return slow; }, get ratio() { return ratio; }, get stop() { return place_; }, get flight() { return flight; } } });
 }
 
 root.classList.add('three');

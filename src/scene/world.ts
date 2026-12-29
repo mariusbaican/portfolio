@@ -43,7 +43,7 @@ const solid = (parts: THREE.BufferGeometry[], mat: THREE.Material) => { const m 
 
 export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; blades: THREE.Mesh };
 
-export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog, small: boolean, wide: boolean): World {
+export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adverts: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog, small: boolean, wide: boolean): World {
   const group = new THREE.Group(), rnd = seeded(11);
   const [speckle, speckleN] = grain(512, [[256, 0.5], [128, 0.3], [32, 0.2]], 3, 1.7), [turf, turfN] = grain(512, [[256, 0.45], [96, 0.35], [24, 0.2]], 8, 5);
 
@@ -101,7 +101,7 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
   // Every sector has its own kerb colour.
   const straight = (i: number) => i < 150 || i > LENGTH - 95, paints = [...SECTOR_COLOURS, 0xe9e6dd].map((c) => std(c, 0.55));
   for (const side of [-1, 1]) {
-    for (let k = 0; k < 4; k++) group.add(strip(side * (HALF - 0.05), side * (HALF + 1.15), 0.1, paints[k], (i) => kerbed(side, i) && (k === 3 ? (i >> 1) % 2 === 1 : (i >> 1) % 2 === 0 && sectorAt(i) === k)));
+    for (let k = 0; k < 4; k++) group.add(strip(side * (HALF - 0.05), side * (HALF + 1.15), 0.1, paints[k], (i) => kerbed(side, i) && (k === 3 ? (i >> 1) % 2 === 1 : (i >> 1) % 2 === 0 && sectorAt(STOP_AT.reduce((a, b) => (Math.abs(b - i) < Math.abs(a - i) ? b : a))) === k)));
     group.add(strip(side * (HALF - 0.1), side * (HALF + 2.6), 0.045, apron, (i) => apronAt(side, i)));
   }
   // --- run-off, as on an old-school circuit: a strip of grass, gravel where cars would leave the road, then the barrier
@@ -112,7 +112,7 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
   for (const side of [-1, 1]) group.add(strip(side * (HALF + 3.4), (i) => side * Math.max(HALF + 3.5, wallAt(side, i) - 1.8), 0.035, gravel, (i) => bed(side, i), 0, 7));
   // --- main straight: pit wall, start line, gantry, grandstand
   const steel = std(0x2a2d33, 0.4, { metalness: 0.6 }), concrete = std(0xb9b5ab, 0.85), bright = std(0xe8401c, 0.45);
-  group.add(strip(HALF + 4, HALF + 4, 0, std(0xd8d4c9, 0.8, { side: THREE.DoubleSide }), straight, 1.1), strip(-HALF - 4, -HALF - 4, 0, std(0xd8d4c9, 0.8, { side: THREE.DoubleSide }), straight, 1.1));
+  group.add(strip(HALF + 4, HALF + 4, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1), strip(-HALF - 4, -HALF - 4, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1));
   const line = at(0), y0 = height(line.x, line.z), start = new THREE.Group(); start.position.set(line.x, y0, line.z); group.add(start);
   const gantry = new THREE.Group(); gantry.position.x = 17; start.add(gantry); // well past the car, clear of a camera landing on the grid
   gantry.add(solid([box(0.5, 8, 0.5, 9, 0, -9.4), box(0.5, 8, 0.5, 10.6, 0, -9.4), box(2.4, 1.6, 17, 9.8, 7.4, -1.6), rod([9.8, 13, -9.4], [9.8, 9, 4], 0.09), box(0.5, 5, 0.5, 9.8, 8, -9.4)], steel));
@@ -161,7 +161,7 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
   // --- grass blades and trackside furniture
   const lens: THREE.Vector3[] = []; for (let y = 0; y < way[way.length - 1].from; y += 24) lens.push(shoot(place(way, y), wide).eye);
   const clear = (x: number, z: number, tall: number) => { const top = height(x, z) + tall + 1.2; return !lens.some((e) => e.y < top && Math.hypot(e.x - x, e.z - z) < 7) && !SITES.some((q) => Math.hypot(q.x - x, q.z - z) < 21); };
-  group.add(furniture({ clear, walled, loose, wallAt, small }));
+  group.add(furniture({ clear, walled, loose, wallAt, small, adverts }));
   zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], bed, wallAt); const turfBlades = blades(zoneTex.value, small ? 9000 : 26000); group.add(turfBlades);
   shadeTex.needsUpdate = true; group.add(forest(spots, treeCol, treeNor, sun, fog));
   return { group, board, frame, sites, blades: turfBlades };

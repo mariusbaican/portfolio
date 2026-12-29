@@ -53,16 +53,17 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
       <a class="me" href="#start">Marius Baican</a>
       <nav aria-label="Main">
         <a href="#brick-web" data-sector="projects">Projects</a><a href="#euronews" data-sector="experience">Experience</a><a href="#politehnica" data-sector="education">Education</a><a href="#contact" data-sector="contact">Contact</a>
-        <a class="resume" href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
+        <span class="tools"><button class="sound" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor" /><path class="waves" d="M15 9a4.200 4.200 0 0 1 0 6M17.600 6.400a8 8 0 0 1 0 11.200" /><path class="cross" d="M15.500 9.500l5 5m0-5l-5 5" /></svg></button><a class="resume" href="/resume.pdf" target="_blank" rel="noopener">Resume</a></span>
       </nav>
     </header>
+    <div class="start-lights" role="progressbar" aria-label="Loading the circuit" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">{[0, 1, 2, 3, 4].map(() => <span><i></i></span>)}</div>
     <main>
       <section class="stop first" id="start" data-stop>
         <div class="hold"><div class="words">
           <h1 tabindex="-1">Marius<br />Baican</h1>
           <p class="lead">I build web platforms, from the database to the interface.</p>
           <p>Open to internships, Bucharest or remote.</p>
-          <p class="cue"><span class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="go">Scroll to drive</span><button class="rev" type="button">Rev the engine</button></p>
+          <p class="cue"><span class="go">Scroll to drive</span><button class="rev" type="button">Rev the engine</button></p>
         </div></div>
       </section>
       {checkpoints.map((c) => c.id === 'pallow' ? (

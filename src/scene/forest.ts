@@ -27,7 +27,7 @@ export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, su
   const where = new Float32Array(spots.length * 4), look = new Float32Array(spots.length * 4);
   spots.forEach((s, i) => { const n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; where.set([s.x, s.y, s.z, s.r], i * 4); look.set([s.kind, n * Math.PI * 2, 0.78 + ((n * 7919) % 1) * 0.44, 0], i * 4); });
   g.setAttribute('spot', new THREE.InstancedBufferAttribute(where, 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4));
-  const uniforms = { uTime: shared.time, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: new THREE.Vector2(fog.near, fog.far) } };
+  const uniforms = { uTime: shared.time, uNoise: shared.noise, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: new THREE.Vector2(fog.near, fog.far) } };
   const mat = new THREE.ShaderMaterial({
     uniforms, alphaToCoverage: true,
     vertexShader: `${CARD} varying vec3 vP; void main() { vec4 p = card( normalize( cameraPosition - spot.xyz - vec3( 0., 4.7 * spot.w, 0. ) ) ); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,

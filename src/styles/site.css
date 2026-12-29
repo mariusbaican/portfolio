@@ -26,6 +26,16 @@ html:not(.three) #scene, html:not(.three) .map, html:not(.three) .cue { display:
 .nav nav a { padding: 8px 0; background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat; transition: background-size .25s; }
 .nav nav a:hover, .nav nav a[aria-current] { background-size: 100% 2px; }
 .nav .resume { background: var(--bone); color: #14160f; padding: 9px 18px; border-radius: 6px; } .nav .resume:hover { background: var(--sun); }
+.tools { display: flex; align-items: center; gap: 12px; }
+.sound { pointer-events: auto; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 6px; background: none; transition: scale .16s cubic-bezier(.23, 1, .32, 1); } .sound:active { scale: .94; } .sound path { stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill: none; } .sound path:first-child { fill: currentColor; stroke-linejoin: round; } .sound[aria-pressed=false] .waves, .sound[aria-pressed=true] .cross { display: none; }
+html:not(.three) .sound, html:not(.three) .start-lights { display: none; }
+
+/* the start lights: loading progress */
+.start-lights { position: fixed; z-index: 11; top: 0; left: 50%; display: flex; gap: clamp(5px, .7vw, 10px); padding: 0 clamp(8px, 1vw, 14px) clamp(8px, 1vw, 14px); background: #0b0c0e; border-radius: 0 0 10px 10px; transform: translateX(-50%); }
+.nav nav > a { transition: background-size .25s, opacity .4s; } .three:not(.ready) .nav nav > a { opacity: 0; }
+.start-lights span { display: block; padding: clamp(10px, 1.300vw, 18px) clamp(5px, .7vw, 10px) clamp(7px, .9vw, 12px); background: #191b1f; }
+.start-lights i { display: block; width: clamp(38px, 4.600vw, 64px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #3b2220, #1c0d0c 62%); box-shadow: inset 0 0 0 3px #050506; } .start-lights i.on { background: radial-gradient(circle at 42% 36%, #ff8a70, #ff2410 42%, #c80f00); box-shadow: 0 0 34px 6px #ff2a1299, inset 0 0 0 2px #7a0a00; }
+.start-lights.out { transform: translate(-50%, -115%); transition: transform .6s cubic-bezier(.77, 0, .175, 1) .75s; } .start-lights.out i { background: radial-gradient(circle at 36% 30%, #3b2220, #1c0d0c 62%); box-shadow: inset 0 0 0 3px #050506; }
 .me { font-size: 1.12rem; white-space: nowrap; }
 .on-paper .nav { color: var(--ink); } .on-paper .nav .resume { background: var(--ink); color: #fff; }
 
@@ -52,7 +62,6 @@ h2 { font-size: clamp(2.4rem, min(4.7vw, 9vh), 4.9rem); } h2.long { font-size: c
 .words .links a:first-child { background: var(--bone); color: #14160f; }
 .words .links a:hover, .cue button:hover { background: var(--sun); border-color: var(--sun); color: #14160f; } .words .links a:active, .cue button:active { scale: .96; }
 .cue { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; }
-.lights { display: flex; gap: 6px; } .lights i { width: 15px; height: 15px; border-radius: 50%; background: #11150c; transition: background .1s; } .lights i.on { background: #ff2a12; } .ready .lights { display: none; }
 .go { font-weight: 700; } html:not(.ready) .go, html:not(.ready) .rev { visibility: hidden; }
 
 .map { position: fixed; z-index: 3; right: var(--edge); bottom: clamp(16px, 3vw, 36px); width: clamp(84px, 11vw, 170px); fill: none; stroke-width: 13; stroke-linejoin: round; stroke-linecap: round; transition: opacity .3s; pointer-events: none; }
@@ -60,9 +69,9 @@ h2 { font-size: clamp(2.4rem, min(4.7vw, 9vh), 4.9rem); } h2.long { font-size: c
 .on-paper .map { opacity: 0; }
 
 /* a sector's title, shown while the car passes under its bridge */
-.card { position: fixed; z-index: 3; left: 0; bottom: clamp(40px, 9vh, 100px); padding: .5em var(--edge) .6em; color: #fff; background: #d21f04; pointer-events: none; visibility: hidden; clip-path: inset(0 100% 0 0); transition: clip-path .45s cubic-bezier(.77, 0, .175, 1), visibility 0s .45s; }
+.card { position: fixed; z-index: 3; left: 0; bottom: clamp(40px, 9vh, 100px); max-width: 43vw; padding: .5em var(--edge) .6em; color: #fff; background: #d21f04; pointer-events: none; visibility: hidden; clip-path: inset(0 100% 0 0); transition: clip-path .45s cubic-bezier(.77, 0, .175, 1), visibility 0s .45s; }
 .card.on { visibility: visible; clip-path: inset(0); transition-delay: 0s; transition-duration: .5s, 0s; } .card.in1 { background: #1f5fc4; } .card.in2 { background: #f2a900; color: #14160f; }
-.card p { font: 850 clamp(2.8rem, 8vw, 8rem)/1 'Anybody Variable', sans-serif; font-stretch: 125%; letter-spacing: -.025em; } .card span { display: block; margin-top: .3em; font-weight: 650; font-size: 1.15em; }
+.card p { font: 850 clamp(2rem, 4.3vw, 4.8rem)/1 'Anybody Variable', sans-serif; font-stretch: 125%; letter-spacing: -.025em; } .card span { display: block; margin-top: .3em; font-weight: 650; font-size: 1.15em; }
 html:not(.three) .cards { display: none; }
 
 /* Pallow keeps its own look */
@@ -85,8 +94,9 @@ html:not(.three) .cards { display: none; }
   .hold { align-items: flex-end; padding-bottom: 34px; } .words { width: 100%; }
   .words p { margin-top: .7em; line-height: 1.42; } .words::before { content: ''; position: absolute; inset: auto 0 0; height: 74%; background: linear-gradient(#16200e00, #16200ed9 42%); z-index: -1; opacity: 0; transition: opacity .3s; } .here .words::before { opacity: 1; }
   .three body::before { display: none; }
-  .card { right: 0; } .card p { font-size: 13.4vw; }
-  .map { right: var(--edge); bottom: auto; top: 116px; width: 84px; opacity: calc(1 - var(--k, 1) * 1.6); } .nav { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 12px; } .nav nav { display: contents; } .me { grid-column: 1 / 4; } .nav .resume { grid-area: 1 / 4; justify-self: end; } .nav nav a { font-size: .95rem; width: max-content; }
+  .card { right: 0; bottom: 0; max-width: none; padding-bottom: max(.6em, env(safe-area-inset-bottom)); } .card p { font-size: 10.500vw; }
+  .start-lights { top: 100px; border-radius: 10px; padding-top: 8px; } .start-lights.out { transform: translate(-50%, -260px); }
+  .map { right: var(--edge); bottom: auto; top: 116px; width: 84px; opacity: calc(1 - var(--k, 1) * 1.6); } .nav { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 12px; } .nav nav { display: contents; } .me { grid-column: 1 / 3; } .tools { grid-area: 1 / 3 / 2 / 5; justify-self: end; gap: 6px; } .nav nav a { font-size: .95rem; width: max-content; }
   #pallow-room { --s: min(88vw, 48vh); } .pallow-words { top: 112px; transform: none; width: calc(100% - 2 * var(--edge)); } .pallow-words p:not(.pallow-title) { margin-top: .7em; } .pallow-words .stack { font-size: .86em; }
   .sofa-back, .sofa-front { right: calc(50% - var(--s) / 2); } .cushion { right: calc(50% - var(--s) / 2 + var(--s) * var(--at)); } .c3 { --at: .74; bottom: 0; }
 }
