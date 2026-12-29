@@ -29,13 +29,14 @@ export class Car {
         ${trim ? '' : `float tip = 2.12 - x, tail = x + 1.02 + ( y - .4 ) * .9, low = y - .60 - ( x + .3 ) * .24;
         c = mix( c, uFlash, edge( tip ) * edge( z - .17 ) ); c = mix( c, uInk, edge( abs( tip - .05 ) - .012 ) * edge( z - .17 ) );  // nose
         c = mix( c, uFlash, edge( low ) * edge( tail ) * edge( z - .7 ) ); c = mix( c, uInk, edge( abs( tail - .05 ) - .012 ) * edge( low ) ); // tail
+        float fin = x + 1.62 + ( y - .7 ) * .7, high = edge( .4 - y ) * edge( z - .12 ) * edge( x + 1.2 ) * edge( - 2.08 - x ); c = mix( c, uFlash, edge( fin ) * high ); c = mix( c, uInk, edge( abs( fin - .05 ) - .012 ) * high ); // back of the fin
         c = mix( c, uDark, edge( y - .235 + ( x - .4 ) * .02 ) * edge( z - .85 ) );
         c = mix( c, uFlash, edge( abs( y - .25 + ( x - .4 ) * .02 ) - .008 ) * edge( z - .85 ) * edge( .3 - z ) * edge( x - 2. ) );`}
         vec2 u = vec2( 0. ); float side = n.z > 0. ? 1. : -1.; // by the way it faces, so the insides of the wing's ends read right too
-        if ( y > .86 && x < -2.24 && z < .487 && abs( n.z ) < .5 ) u = vec2( ( n.x < 0. ? vO.z : - vO.z ) + .5, 1327. + 245. * clamp( ( 1.01 - y ) / .115, 0., 1. ) );
-        else if ( abs( n.z ) > .5 ) u = vec2( side > 0. ? ( x + 2.6 ) / 5.4 : ( 2.8 - x ) / 5.4, ( side > 0. ? 0. : 398. ) + ( 1.05 - y ) * 379.26 );
-        else if ( n.y > .6 ) u = vec2( ( x + 2.6 ) / 5.4, 796. + ( vO.z + .7 ) * 379.26 );
-        vec3 s = u.y > 0. ? texture2D( uSheet, vec2( u.x, 1. - u.y / 1572. ) ).rgb : vec3( 0. ); c = mix( mix( mix( c, uInk, s.r ), uTrim, s.g ), uDark, s.b );
+        if ( y > .86 && x < -2.24 && z < .487 && abs( n.z ) < .5 ) u = vec2( ( n.x < 0. ? vO.z : - vO.z ) + .5, 1327. + 470. * clamp( ( 1.035 - y ) / .155, 0., 1. ) );
+        else if ( abs( n.z ) > .5 ) u = z > .2 && x > 2.25 && ${trim ? 'false' : 'true'} ? vec2( 0. ) : vec2( side > 0. ? ( x + 2.6 ) / 5.4 : ( 2.8 - x ) / 5.4, ( side > 0. ? 0. : 398. ) + ( 1.05 - y ) * 379.26 );
+        else if ( n.y > .6 && ( x < 2. || z < .2 ) ) u = vec2( ( x + 2.6 ) / 5.4, 796. + ( vO.z + .7 ) * 379.26 );
+        vec3 s = u.y > 0. ? texture2D( uSheet, vec2( u.x, 1. - u.y / 1797. ) ).rgb : vec3( 0. ); c = mix( mix( mix( c, uInk, s.r ), uTrim, s.g ), uDark, s.b );
         diffuseColor.rgb = c; }`,
     });
     const M: Record<string, THREE.MeshStandardMaterial> = {

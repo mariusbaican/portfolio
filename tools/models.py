@@ -46,6 +46,32 @@ def loft(name, stations, mat, sides=16, sub=1, y=0.0, mirror=False, flat=2.6, pa
     return add(name, v, f, mat, sub=sub, parent=parent)
 
 
+def hull(name, stations, mat, half=True, edge=.012, y=1, parent=None):
+    """Flat panels meeting in crisp, slightly bevelled edges. stations: (x, [(y, z), ...]), the same corners each time, joined by smooth
+    curves along the car. `half`: the corners run from the middle of the underside up to the middle of the top, and the other side is mirrored."""
+    pts = [[(a * y, b) for a, b in c] for _, c in stations]; n = len(pts[0])
+    cuts = [max(1, math.ceil(max(math.dist(c[k], c[(k + 1) % n]) for c in pts) / .07)) for k in range(n if not half else n - 1)]  # extra points, for the baked shading
+    def ring(c):
+        r = [(c[k][0] + (c[(k + 1) % n][0] - c[k][0]) * q / m, c[k][1] + (c[(k + 1) % n][1] - c[k][1]) * q / m) for k, m in enumerate(cuts) for q in range(m)]
+        return r + [c[-1]] + [(-a, b) for a, b in reversed(r[1:])] if half else r
+    rings = [[(st[0], *q) for q in ring(c)] for st, c in zip(stations, pts)]; v, f = [], []; last = len(rings) - 1
+    for i in range(last):
+        for q in range(5):
+            u = q / 5; near = [rings[max(0, min(last, i + k))] for k in (-1, 0, 1, 2)]
+            for a, b, c, d in zip(*near): v.append(tuple(.5 * (2 * b1 + (c1 - a1) * u + (2 * a1 - 5 * b1 + 4 * c1 - d1) * u * u + (3 * b1 - a1 - 3 * c1 + d1) * u ** 3) for a1, b1, c1, d1 in zip(a, b, c, d)))
+    v += rings[-1]; m = len(rings[0]); rows = last * 5 + 1
+    for i in range(rows - 1):
+        for k in range(m): f.append((i * m + k, i * m + (k + 1) % m, (i + 1) * m + (k + 1) % m, (i + 1) * m + k))
+    f += [tuple(range(m)), tuple((rows - 1) * m + k for k in range(m))]
+    o = add(name, v, f, mat, parent=parent); b = o.modifiers.new('b', 'BEVEL'); b.width = edge; b.segments = 2; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(22)
+    return o
+
+
+def block(name, x0, x1, y0, y1, z0, z1, mat, bevel=.008, parent=None):
+    v = [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
+    return add(name, v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], mat, bevel=bevel, parent=parent)
+
+
 def tube(name, pts, r, mat, sides=8, squash=1.0, smooth_path=0, parent=None):
     pts = [Vector(p) for p in pts]
     for _ in range(smooth_path):
@@ -122,48 +148,55 @@ def car():
     body = empty('body')
     P = dict(parent=body)
     # --- survival cell and nose
-    loft('tub', [(2.78, .055, .215, .275), (2.72, .10, .195, .30), (2.45, .125, .19, .355), (2.0, .165, .19, .455), (1.5, .215, .175, .555),
-                 (1.05, .27, .15, .625), (.72, .315, .12, .65), (.66, .32, .12, .60), (.3, .345, .10, .565), (-.1, .35, .09, .57), (-.36, .33, .09, .60), (-.42, .28, .1, .62)], 'paint', sub=2, **P)
+    # flat sides, a hard shoulder line and a wedge of a nose
+    hull('tub', [(x, [(0, lo), (wb, lo), (ws, zs), (wt, zt), (0, zt + .006)]) for x, wb, lo, ws, zs, wt, zt in (
+        (2.80, .050, .200, .082, .228, .066, .262), (2.70, .070, .186, .108, .232, .088, .286), (2.40, .095, .186, .134, .270, .108, .352), (2.0, .120, .190, .164, .345, .132, .446), (1.6, .150, .184, .200, .418, .162, .536),
+        (1.2, .190, .165, .248, .468, .204, .606), (.85, .235, .140, .292, .500, .240, .652), (.66, .250, .125, .316, .508, .258, .650), (.3, .280, .110, .336, .500, .292, .600), (-.1, .290, .100, .346, .500, .300, .600), (-.42, .250, .100, .320, .500, .240, .640))], 'paint', **P)
     # cockpit: a dark well with a padded rim
     tube('rim', [(.66, 0, .635), (.60, .19, .632), (.30, .27, .625), (-.12, .265, .67), (-.34, .2, .74)], .035, 'pad', smooth_path=2, **P)
     tube('rim2', [(.66, 0, .635), (.60, -.19, .632), (.30, -.27, .625), (-.12, -.265, .67), (-.34, -.2, .74)], .035, 'pad', smooth_path=2, **P)
     slab('well', [(.62, .16), (.3, .25), (-.3, .23), (-.3, -.23), (.3, -.25), (.62, -.16)], .57, .60, 'dark', **P)
-    # --- airbox and engine cover, with a fin
-    loft('cover', [(-.30, .125, .68, .955), (-.34, .15, .60, .985), (-.6, .185, .48, .965), (-1.0, .2, .36, .875), (-1.45, .165, .28, .70), (-1.85, .10, .27, .53), (-2.15, .055, .29, .43)], 'paint', sub=2, **P)
-    loft('intake', [(-.292, .088, .745, .915), (-.33, .08, .75, .91)], 'dark', sub=1, **P)
-    plate('fin', [(-.75, .90), (-1.2, .90), (-1.92, .80), (-2.02, .74), (-2.0, .45), (-1.4, .66)], 0, .012, 'paint', **P)
-    tube('camera', [(-.36, -.11, 1.02), (-.36, .11, 1.02)], .028, 'accent', **P)
-    # --- sidepods: undercut, sloping down to the back
+    # --- airbox and engine cover: the sides draw in to a tall flat fin that runs back to the wing
+    hull('cover', [(x, [(0, lo), (wb, lo), (wm, zm), (wf, zf), (wt, zt), (0, zt)]) for x, lo, wb, wm, zm, wf, zf, wt, zt in (
+        (-.30, .660, .120, .150, .780, .132, .905, .092, .962), (-.42, .580, .165, .186, .780, .144, .905, .078, .992), (-.70, .460, .225, .212, .700, .110, .835, .034, .972), (-1.1, .360, .225, .190, .585, .070, .705, .010, .925),
+        (-1.5, .290, .180, .142, .480, .042, .575, .009, .872), (-1.85, .270, .110, .085, .405, .024, .470, .008, .812), (-2.06, .290, .055, .042, .385, .014, .425, .007, .772))], 'paint', edge=.007, **P)
+    hull('intake', [(x, [(0, .745), (.098, .745), (.112, .82), (.098, .890), (.066, .930), (0, .930)]) for x in (-.296, -.34)], 'dark', edge=.004, **P)
+    block('camera', -.47, -.40, -.13, .13, 1.030, 1.062, 'accent', **P); block('stem', -.46, -.41, -.022, .022, .97, 1.035, 'carbon', **P)
+    # --- sidepods: a letterbox inlet, a flat outer panel under a sharp top edge, and a deep cut below it
     for m in (False, True):
         s = -1 if m else 1
-        loft('pod', [(.42, .20, .40, .585, .50), (.36, .245, .335, .61, .52), (.05, .27, .25, .615, .53), (-.45, .265, .20, .575, .50), (-.95, .22, .165, .475, .42), (-1.4, .15, .15, .345, .32), (-1.7, .08, .15, .25, .24)], 'paint', mirror=m, sub=2, flat=3.2, **P)
-        loft('inlet', [(.445, .165, .435, .555, .50), (.40, .165, .435, .555, .50), (.33, .16, .44, .55, .50)], 'dark', mirror=m, sub=1, flat=3.4, **P)
+        hull('pod', [
+            (.46, [(.28, .435), (.62, .435), (.690, .462), (.700, .580), (.655, .612), (.28, .616)]), (.36, [(.27, .345), (.59, .375), (.722, .430), (.736, .592), (.685, .624), (.28, .634)]),
+            (.0, [(.25, .140), (.47, .215), (.744, .352), (.756, .568), (.700, .606), (.26, .640)]), (-.45, [(.25, .100), (.47, .125), (.734, .276), (.738, .496), (.672, .540), (.24, .622)]),
+            (-.95, [(.20, .100), (.45, .100), (.660, .190), (.656, .374), (.580, .424), (.20, .545)]), (-1.4, [(.12, .100), (.34, .100), (.470, .150), (.462, .264), (.390, .312), (.14, .430)]),
+            (-1.75, [(.05, .110), (.19, .110), (.250, .145), (.246, .200), (.200, .240), (.08, .330)])], 'paint', half=False, y=s, edge=.014, **P)
+        hull('inlet', [(x, [(.335, .458), (.615, .458), (.662, .476), (.668, .566), (.640, .592), (.335, .596)]) for x in (.468, .40)], 'dark', half=False, y=s, edge=.004, **P)
         # mirrors
-        loft('mirror', [(.60, .05, .70, .77, .60), (.57, .085, .685, .785, .60), (.52, .085, .685, .785, .60)], 'accent', mirror=m, sub=1, **P)
-        tube('stalk', [(.55, s * .30, .63), (.56, s * .56, .72)], .009, 'carbon', sides=6, **P)
-        # deflectors ahead of the pods
-        for k in range(3):
-            x = 1.02 - k * .15; plate('vane', [(x, .09), (x + .10, .40 - k * .03), (x + .02, .42 - k * .03), (x - .10, .09)], s * (.50 + k * .09), .008, 'carbon', **P)
+        block('mirror', .515, .600, s * .52, s * .70, .700, .775, 'accent', bevel=.014, **P); tube('stalk', [(.55, s * .30, .63), (.56, s * .56, .71)], .009, 'carbon', sides=6, **P)
+        # the boards behind the front wheels, upright and slatted
+        plate('board', [(1.10, .075), (1.03, .33), (.94, .375), (.60, .355), (.56, .30), (.56, .075)], s * .735, .012, 'carbon', **P)
+        for k in range(4): block('slat', .60, 1.0 - k * .02, s * .742, s * .775, .115 + k * .058, .125 + k * .058, 'carbon', bevel=0, **P)
+        for k in range(2): plate('vane', [(1.02 - k * .16, .09), (1.08 - k * .16, .40), (.98 - k * .16, .42), (.84 - k * .16, .09)], s * (.42 + k * .13), .008, 'carbon', **P)
     # --- floor, plank and diffuser
-    slab('floor', [(1.12, .30), (.95, .62), (.6, .74), (-1.15, .76), (-1.32, .60), (-1.75, .52), (-1.75, -.52), (-1.32, -.60), (-1.15, -.76), (.6, -.74), (.95, -.62), (1.12, -.30)], .065, .09, 'carbon', **P)
+    slab('floor', [(1.14, .30), (1.10, .735), (.56, .765), (-1.18, .765), (-1.30, .58), (-1.75, .52), (-1.75, -.52), (-1.30, -.58), (-1.18, -.765), (.56, -.765), (1.10, -.735), (1.14, -.30)], .065, .09, 'carbon', **P)
+    for s in (-1, 1): plate('lip', [(.54, .09), (.50, .135), (-1.05, .135), (-1.15, .09)], s * .76, .010, 'carbon', **P)
     slab('diffuser', [(-1.55, .50, 0), (-2.18, .50, .17), (-2.18, -.50, .17), (-1.55, -.50, 0)], .07, .085, 'carbon', **P)
     for y in (-.5, -.25, 0, .25, .5): plate('strake', [(-1.6, .05), (-1.6, .09), (-2.18, .27), (-2.18, .09)], y, .008, 'carbon', **P)
-    # --- front wing: four elements that droop to the middle and rise at the tips
-    for k in range(4):
-        x, z, c, a = 2.92 - k * .115, .085 + k * .046, .132 - k * .006, 5 + k * 8
+    # --- front wing: three elements that droop to the middle and rise at the tips
+    for k in range(3):
+        x, z, c, a = 2.92 - k * .150, .085 + k * .052, .172 - k * .010, 5 + k * 10
         st = []
         for y in (-.96, -.8, -.6, -.4, -.2, 0, .2, .4, .6, .8, .96):
             t = abs(y); mid = math.exp(-(t / .24) ** 2); st.append((y, x - .20 * t ** 1.5, z + .03 * t + .02 * mid, c * (1 - .15 * t), a * (1 - .4 * mid)))
-        foil(f'fw{k}', st, 'paint' if k in (2, 3) else 'carbon', **P)
+        foil(f'fw{k}', st, 'paint' if k else 'carbon', **P)
     for s in (-1, 1):
-        plate('fwend', [(2.78, .05), (2.70, .27), (2.34, .30), (2.26, .24), (2.28, .05)], s * .965, .012, 'accent', **P)
+        plate('fwend', [(2.80, .045), (2.76, .20), (2.67, .285), (2.34, .300), (2.27, .255), (2.27, .045)], s * .955, .014, 'accent', **P); slab('foot', [(2.82, s * .90), (2.74, s * .985), (2.24, s * .995), (2.24, s * .90)], .040, .052, 'carbon', **P)
         tube('pillar', [(2.62, s * .07, .24), (2.70, s * .09, .11)], .018, 'carbon', sides=6, squash=2, **P)
     # --- rear wing, beam wing, pylon
     foil('rw1', [(y, -2.10 - .02 * abs(y), .835 + .05 * abs(y) ** 2 * 2, .27, 10) for y in (-.49, -.3, 0, .3, .49)], 'paint', **P)
-    foil('rw2', [(y, -2.33, .90 + .03 * abs(y), .19, 34) for y in (-.49, -.3, 0, .3, .49)], 'accent', **P)
-    foil('beam', [(y, -2.12, .42, .18, 18) for y in (-.47, 0, .47)], 'carbon', **P)
-    for s in (-1, 1): plate('rwend', [(-1.99, .60), (-1.97, .90), (-2.05, .99), (-2.52, 1.0), (-2.54, .62), (-2.40, .36), (-2.12, .30)], s * .50, .014, 'paint', **P)
-    tube('pylon', [(-2.05, 0, .40), (-2.17, 0, .62), (-2.20, 0, .84)], .018, 'carbon', squash=2.2, **P)
+    foil('rw2', [(y, -2.33, .885 + .02 * abs(y), .235, 38) for y in (-.49, -.3, 0, .3, .49)], 'accent', **P)
+    for s in (-1, 1): plate('rwend', [(-1.98, .56), (-1.95, .90), (-2.01, .985), (-2.55, 1.035), (-2.575, .70), (-2.50, .555), (-2.36, .40), (-2.10, .385)], s * .50, .016, 'paint', **P)
+    for s in (-1, 1): plate('pylon', [(-2.02, .34), (-2.12, .84), (-2.24, .84), (-2.18, .34)], s * .085, .012, 'carbon', **P)
     loft('gearbox', [(-1.7, .12, .16, .34), (-2.1, .09, .20, .36), (-2.36, .06, .27, .37)], 'carbon', sub=1, **P)
     loft('rainlight', [(-2.36, .04, .29, .36), (-2.375, .035, .295, .355)], 'light', sub=0, **P)
     tube('exhaust', [(-2.0, 0, .47), (-2.30, 0, .49)], .05, 'metal', sides=16, **P)
@@ -222,6 +255,7 @@ def export(name):
         if len(objs) > 1: bpy.ops.object.join()
         objs[0].name = mat
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        if mat in ('paint', 'accent', 'carbon'): w = objs[0].modifiers.new('w', 'WEIGHTED_NORMAL'); w.keep_sharp = True; _apply(objs[0], w)  # big panels stay flat; only their bevels bend the light
     shade()
     path = os.path.join(OUT, name)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_materials='EXPORT')
