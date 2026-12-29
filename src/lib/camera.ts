@@ -1,6 +1,6 @@
 /** Where the camera is and what it looks at, for any place on the lap. No drawing here, so it can be tested. */
 import { Vector3 } from 'three';
-import { LENGTH, STOP_AT, at, curve, height, line } from './track.ts';
+import { LENGTH, PLOTS, STOP_AT, at, curve, height, line } from './track.ts';
 import { smooth, type Place } from './timeline.ts';
 
 /** `side`: which way the picture slides to make room for the words. 1 right, -1 left, 0 not at all. */
@@ -10,9 +10,9 @@ export type Site = { x: number; z: number; y: number; view: Vector3; inward: Vec
 
 export const PALLOW = 2, PLACES = [0, ...STOP_AT, LENGTH], BOARD = { h: 17, y: 17 / 2 + 3.2 };
 export const SITES: Site[] = STOP_AT.map((s, i) => {
-  const p = at(s), right = i === 6 || curve(s) < 0 ? -1 : 1, deep = i === 6 ? 38 : 28; // -1: a left-hander
-  const inward = new Vector3(-p.dz * right, 0, p.dx * right), ahead = new Vector3(p.dx, 0, p.dz), back = i === 6 ? 9 : 0, x = p.x + inward.x * deep - ahead.x * back, z = p.z + inward.z * deep - ahead.z * back;
-  return { x, z, y: height(x, z), view: ahead.clone().multiplyScalar(right), inward, ahead, cx: p.x, cz: p.z };
+  const p = at(s), right = i === 6 || curve(s) < 0 ? -1 : 1; // -1: a left-hander
+  const inward = new Vector3(-p.dz * right, 0, p.dx * right), ahead = new Vector3(p.dx, 0, p.dz);
+  return { ...PLOTS[i], view: ahead.clone().multiplyScalar(right), inward, ahead, cx: p.x, cz: p.z };
 });
 
 const up = new Vector3(0, 1, 0), mix = (a: number, b: number, t: number) => a + (b - a) * t;

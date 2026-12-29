@@ -58,9 +58,10 @@ async function run() {
     sun.shadow.needsUpdate = true; renderer.render(scene, camera); me.root.visible = true; for (const o of fixed) o.castShadow = false;
   };
   measure(); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth;
-    const was = where(); measure(); back(was); jump(); drawShadows(); }); // stay at the same place on the lap
+    measure(); back(kept); jump(); drawShadows(); }); // stay at the same place on the lap
   // A place on the lap as a stop and how far on from it, which holds for any window size.
   const next = (j: number) => stops[j + 1]?.from ?? stops[j].from + 1, where = () => { const i = Math.max(0, stops.findLastIndex((q) => scrollY >= q.from)); return i + Math.min(0.999, (scrollY - stops[i].from) / (next(i) - stops[i].from)); };
+  let kept = 0; // the last place seen before a resize: the browser may have moved the page by the time it tells us
   const back = (at: number) => { const i = clamp(Math.floor(at), 0, stops.length - 1); scrollTo({ top: stops[i].from + (at - i) * (next(i) - stops[i].from), behavior: 'instant' }); };
   addEventListener('pagehide', () => { try { sessionStorage.lap = scrollY > 40 ? where() : ''; } catch { /* private mode */ } });
 
@@ -91,10 +92,11 @@ async function run() {
   const ray = new THREE.Raycaster(), hit = (e: PointerEvent | MouseEvent) => { ray.setFromCamera(new THREE.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2), camera); return ray.ray.distanceToPoint(me.root.position) < 2.4; };
   const rev = () => { burn = 1.5; sound.wake(); me.shake = 1; shared.cheer.value = 1; };
   // On the grid it is a proper start: five lights, then all out, then wheelspin.
-  let starting = false;
+  let starting = false, cues: ReturnType<typeof setTimeout>[] = [];
+  const abort = () => { cues.forEach(clearTimeout); starting = false; panel.classList.add('out'); };
   const start = () => {
     if (starting) return; if (place_.stop || calm) return rev(); starting = true; sound.wake(); lamps.forEach((l) => l.classList.remove('on')); panel.classList.add('again'); panel.classList.remove('out');
-    lamps.forEach((l, i) => setTimeout(() => { l.classList.add('on'); sound.beep(); }, 350 + i * 420)); setTimeout(() => { panel.classList.add('out'); sound.go(); rev(); starting = false; }, 2900);
+    cues = lamps.map((l, i) => setTimeout(() => { l.classList.add('on'); sound.beep(); }, 350 + i * 420)); cues.push(setTimeout(() => { panel.classList.add('out'); sound.go(); rev(); starting = false; }, 2900));
   };
   document.addEventListener('click', (e) => { if (!room.shown && !(e.target as Element).closest('a,button') && hit(e)) start(); });
   document.addEventListener('pointermove', (e) => { document.body.style.cursor = !room.shown && e.pointerType === 'mouse' && (hit(e) || over(e)) ? 'pointer' : ''; }, { passive: true });
@@ -121,17 +123,19 @@ async function run() {
   const frame = (ms: number) => {
     requestAnimationFrame(frame); if (document.hidden) { last = ms; return; }
     const dt = Math.min((ms - last) / 1000, 0.05); last = ms; if (dt <= 0) return; if (!calm) time += dt; shared.time.value = time;
+    if (innerWidth === W) kept = where();
     // Drop some sharpness rather than smoothness when a computer can't keep up.
     if (++frames > 40) { slow = mix(slow, dt, 0.04); if (slow > 0.022 && (ratio > 0.75 || world.blades.visible)) { if (ratio <= 1 && world.blades.visible) world.blades.visible = false; else ratio = Math.max(0.75, ratio - 0.25); slow = 0.012; frames = 0; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } }
     if (calm) { const i = stops.findIndex((q, j) => j === stops.length - 1 || scrollY < (q.to + stops[j + 1].from) / 2); if (i !== place_.stop) me.s = stops[i].s; place_ = { s: stops[i].s, stop: i, k: 1, out: false }; }
     else { y += (scrollY - y) * (1 - Math.exp(-dt * 5.5)); place_ = place(stops, y); }
     const { s, k } = place_; let fly = 1; // 1 once landed
     if (flight) { flight.t += dt / flight.time; if (flight.t >= 1) { flight = null; me.s = s; } else fly = flight.t; }
+    if (starting && (flight || place_.stop || k < 0.97)) abort();
     burn = Math.max(0, burn - dt); shared.cheer.value *= Math.exp(-dt * 0.7);
     me.update(flight ? mix(flight.s, s, glide(clamp(fly * 1.25, 0, 1))) : s, dt, time, burn > 0 ? 38 : 0);
     if (me.v > 6 && me.s > LENGTH - 75 && me.s < LENGTH - 1) shared.cheer.value = Math.min(1, shared.cheer.value + dt * 3); // the stands rise as the lap is finished
     const braking = !flight && me.v > 22 && k > 0.02 && k < 0.6 && me.pitch < -0.004;
-    if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < 2; j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back)); } }
+    if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < 2; j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back), burn > 0 ? 9 : 0, p.dx, p.dz); } }
     smoke.update(dt); sound.update(me.v, lineCurve(me.s), braking, burn > 0, shared.cheer.value, room.covers);
 
     now = shoot(place_, wide, clamp(Math.abs(me.v) / 90, 0, 1));
@@ -148,8 +152,8 @@ async function run() {
     camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.3 * Math.abs(shown.side) - 0.1), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
     spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(sunDir, 30);
 
-    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', words.toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
-    const current = words > (place_.out ? 0.94 : 0.55) ? place_.stop : -1;
+    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', (place_.stop === PALLOW ? 0 : words).toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
+    const current = words > (place_.out ? 0.985 : 0.55) ? place_.stop : -1;
     if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (!calm && current > 0) world.sites[current - 1]?.play(); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
     // The sector's title, while the car goes under its bridge. Backing up brings back the sector before.
     const gate = flight || calm || k > 0.6 ? -1 : GATES.findIndex((g) => me.s > g - 58 && me.s < g + 34), name = gate < 0 ? -1 : me.v < -4 || (shownCard === gate - 1 && me.v < 1) ? gate - 1 : gate; if (name !== shownCard) { shownCard = name; cards.forEach((c, i) => c.classList.toggle('on', i === name)); }

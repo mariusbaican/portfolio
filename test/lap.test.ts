@@ -97,3 +97,13 @@ for (const wide of [true, false]) test(`the camera stays on the track side of th
   }
   assert.ok(least > 0.8, `${least.toFixed(1)} m from the wall`);
 });
+
+test('the ground, drawn in coarse squares, never covers the road or its kerbs', () => {
+  const C = 1400 / 240, g = (x: number, z: number) => { // as PlaneGeometry splits each square
+    const i = Math.floor((x + 700) / C), j = Math.floor((z + 700) / C), u = (x + 700) / C - i, v = (z + 700) / C - j, h = (a: number, b: number) => height(a * C - 700, b * C - 700);
+    return u + v < 1 ? h(i, j) + u * (h(i + 1, j) - h(i, j)) + v * (h(i, j + 1) - h(i, j)) : h(i + 1, j + 1) + (1 - u) * (h(i, j + 1) - h(i + 1, j + 1)) + (1 - v) * (h(i + 1, j) - h(i + 1, j + 1));
+  };
+  let worst = { over: -1, s: 0 }; for (let s = 0; s < LENGTH; s++) { const p = at(s), e = (w: number) => ({ x: p.x - p.dz * w, z: p.z + p.dx * w }), a = e(-HALF), b = e(HALF), ya = height(a.x, a.z), yb = height(b.x, b.z);
+    for (let w = -HALF; w <= HALF; w += HALF / 4) { const q = e(w), over = g(q.x, q.z) - (ya + ((w + HALF) / (2 * HALF)) * (yb - ya)); if (over > worst.over) worst = { over, s }; } }
+  assert.ok(worst.over < 0.07, `${worst.over.toFixed(3)} m above the road's base at ${worst.s}`);
+});

@@ -93,8 +93,11 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
 
   const bend = (i: number, reach: number) => { let m = 0; for (let k = -reach; k <= reach; k += 3) { const c = curve(i + k); if (Math.abs(c) > Math.abs(m)) m = c; } return m; };
   const near = Array.from({ length: LENGTH }, (_, i) => bend(i, 30));
-  const gravel = live(new THREE.MeshStandardMaterial({ color: 0xc3a57a, roughness: 1, map: speckle, normalMap: turfN }));
-  const apron = live(new THREE.MeshStandardMaterial({ color: 0x5b5c60, roughness: 0.9, map: speckle }));
+  // Laid by hand on grass: the grain follows the ground, not the strip, and the edges are ragged. `inner` is false where the strip meets the road.
+  const patch = (mat: THREE.MeshStandardMaterial, size: number, width: number, inner: boolean) => live(mat, { vertexHead: 'varying vec2 vG; varying float vE;', vertex: `vG = position.xz; vE = uv.x; vMapUv = position.xz / ${size.toFixed(1)};${mat.normalMap ? ' vNormalMapUv = vMapUv;' : ''}`, fragmentHead: 'varying vec2 vG; varying float vE;',
+    colour: `{ float d = ${inner ? 'min( vE, 1. - vE )' : '1. - vE'} * ${width.toFixed(1)}; if ( d < .75 * vn( vG * 1.1 ) + .3 * vn( vG * 4.3 ) - .12 ) discard; diffuseColor.rgb *= .8 + .32 * vn( vG / 3.7 ); }` });
+  const gravel = patch(new THREE.MeshStandardMaterial({ color: 0xc3a57a, roughness: 1, map: speckle, normalMap: turfN }), 3.4, 9, true);
+  const apron = patch(new THREE.MeshStandardMaterial({ color: 0x5b5c60, roughness: 0.9, map: speckle }), 2.6, 2.7, false);
   // Kerbs go where cars use them: inside each corner, and outside where the racing line runs wide.
   const used = [-1, 1].map((side) => LINE.map((o) => (o * side > HALF - 1.6 ? 1 : 0))), beside = (side: number, i: number, reach: number) => { for (let k = -reach; k <= reach; k++) if (used[side < 0 ? 0 : 1][(i + k + LENGTH) % LENGTH]) return true; return false; };
   const kerbed = (side: number, i: number) => beside(side, i, 7) && Math.abs(near[i % LENGTH]) > 0.0075, apronAt = (side: number, i: number) => beside(side, i, 20) && Math.abs(near[i % LENGTH]) > 0.004;
@@ -102,14 +105,14 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   const straight = (i: number) => i < 150 || i > LENGTH - 95, paints = [...SECTOR_COLOURS, 0xe9e6dd].map((c) => std(c, 0.55));
   for (const side of [-1, 1]) {
     for (let k = 0; k < 4; k++) group.add(strip(side * (HALF - 0.05), side * (HALF + 1.15), 0.1, paints[k], (i) => kerbed(side, i) && (k === 3 ? (i >> 1) % 2 === 1 : (i >> 1) % 2 === 0 && sectorAt(STOP_AT.reduce((a, b) => (Math.abs(b - i) < Math.abs(a - i) ? b : a))) === k)));
-    group.add(strip(side * (HALF - 0.1), side * (HALF + 2.6), 0.045, apron, (i) => apronAt(side, i)));
+    group.add(strip(side * (HALF - 0.1), (i) => { let n = 0; for (let k = -7; k <= 7; k++) n += +apronAt(side, (i + k + LENGTH) % LENGTH); return side * (HALF - 0.05 + 2.65 * THREE.MathUtils.smoothstep(n / 15, 0.45, 1)); }, 0.045, apron, (i) => apronAt(side, i)));
   }
   // --- run-off, as on an old-school circuit: a strip of grass, gravel where cars would leave the road, then the barrier
   const edge = [-1, 1].map((side) => { let o = Float64Array.from(near, (n) => THREE.MathUtils.clamp((-side * n - 0.007) / 0.01, 0, 1)); for (let k = 0; k < 160; k++) o = o.map((v, i) => (o[(i + LENGTH - 1) % LENGTH] + 2 * v + o[(i + 1) % LENGTH]) / 4); return o; });
   const loose = (side: number, i: number) => edge[side < 0 ? 0 : 1][(i + LENGTH) % LENGTH], wallAt = (side: number, i: number) => HALF + 7.5 + loose(side, i) * 13;
   const room = [-1, 1].map((side) => Array.from({ length: LENGTH }, (_, i) => { const p = at(i), w = side * wallAt(side, i), x = p.x - p.dz * w, z = p.z + p.dx * w; return !straight(i) && distance(x, z) > HALF + 6 && !SITES.some((q, k) => Math.hypot(q.x - x, q.z - z) < (k === 1 ? 12 : 21)); }));
   const walled = (side: number, i: number) => room[side < 0 ? 0 : 1][(i + LENGTH) % LENGTH], bed = (side: number, i: number) => walled(side, i) && loose(side, i) > 0.12;
-  for (const side of [-1, 1]) group.add(strip(side * (HALF + 3.4), (i) => side * Math.max(HALF + 3.5, wallAt(side, i) - 1.8), 0.035, gravel, (i) => bed(side, i), 0, 7));
+  for (const side of [-1, 1]) group.add(strip(side * (HALF + 3.4), (i) => side * THREE.MathUtils.lerp(HALF + 3.45, wallAt(side, i) - 1.8, THREE.MathUtils.smoothstep(loose(side, i), 0.12, 0.42)), 0.035, gravel, (i) => bed(side, i), 0, 7));
   // --- main straight: pit wall, start line, gantry, grandstand
   const steel = std(0x2a2d33, 0.4, { metalness: 0.6 }), concrete = std(0xb9b5ab, 0.85), bright = std(0xe8401c, 0.45);
   group.add(strip(pitWall, pitWall, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1), strip(-HALF - 4, -HALF - 4, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1));
@@ -148,7 +151,9 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   const sites = minis();
   SITES.forEach((s, i) => {
     const m = sites[i]?.group; if (!m) return;
-    m.position.set(s.x, s.y + 0.25, s.z); const eye = shoot({ s: STOP_AT[i], stop: i + 1, k: 1, out: false }, wide).eye; m.rotation.y = Math.atan2(eye.x - s.x, eye.z - s.z) + (s.view.dot(s.ahead) > 0 ? 0.12 : -0.12); m.scale.setScalar(0.84); group.add(m); dab(s.x, s.z, 23, 0.55);
+    const eye = shoot({ s: STOP_AT[i], stop: i + 1, k: 1, out: false }, wide).eye; m.rotation.y = Math.atan2(eye.x - s.x, eye.z - s.z) + (s.view.dot(s.ahead) > 0 ? 0.12 : -0.12); m.scale.setScalar(0.84); // level with the highest ground under it, so the paving never sinks into the slope
+    let top = s.y; for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) { const v = new THREE.Vector3(a * 12, 0, b * 10.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), m.rotation.y); top = Math.max(top, height(s.x + v.x, s.z + v.z)); }
+    m.position.set(s.x, top + 0.05, s.z); group.add(m); dab(s.x, s.z, 23, 0.55);
   });
   // --- Pallow's billboard. Its size depends on the screen, so main.ts sets the scale.
   const frame = new THREE.Group(), b = SITES[1]; frame.position.set(b.x, b.y, b.z); frame.lookAt(b.x - b.view.x, b.y, b.z - b.view.z); group.add(frame);

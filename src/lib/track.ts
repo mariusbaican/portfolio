@@ -49,10 +49,16 @@ export const POINTS = pts;
 export const LENGTH = pts.length;
 export const wrap = (s: number) => ((s % LENGTH) + LENGTH) % LENGTH;
 
-/** Gentle rises, with bigger hills all round the circuit. Everything stands on this, the road included. */
-export const height = (x: number, z: number) => {
+/** The middle of each checkpoint's plot, where its miniature stands. Filled in below, once the corners are known. */
+export const PLOTS: { x: number; z: number; y: number }[] = [];
+const hills = (x: number, z: number) => {
   const far = Math.max(0, Math.hypot(x * 0.86, z * 1.25) - 300), ridge = 0.75 + 0.45 * Math.sin(Math.atan2(z, x) * 5 + 1) + 0.25 * Math.sin(Math.atan2(z, x) * 11);
   return 3.4 * Math.sin(x / 83 + 0.6) * Math.cos(z / 71) + 1.8 * Math.sin((x + z) / 47) + ridge * 62 * (1 - Math.exp(-((far / 210) ** 2)));
+};
+/** Gentle rises, with bigger hills all round the circuit, levelled where a miniature stands. Everything stands on this, the road included. */
+export const height = (x: number, z: number) => {
+  let y = hills(x, z); for (const p of PLOTS) { const d = Math.hypot(x - p.x, z - p.z); if (d < 19) { const t = Math.min(1, (19 - d) / 6); // stops short of the road
+    y += (p.y - y) * t * t * (3 - 2 * t); } } return y;
 };
 
 export function at(s: number) {
@@ -122,3 +128,8 @@ export const sectorAt = (s: number) => (s < GATES[1] ? 0 : s < GATES[2] ? 1 : 2)
 
 /** The wall on the right of the main straight, from the middle of the road. Beside the grid it swings out, because the camera flies through there. */
 export const pitWall = (i: number) => { const d = ((((i + LENGTH / 2) % LENGTH) + LENGTH) % LENGTH) - LENGTH / 2, ease = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); }; return HALF + 4 + 21 * ease((75 - d) / 35); };
+
+STOP_AT.forEach((s, i) => { // on the inside of the corner; the last one further back, beside a faster bend
+  const p = at(s), last = i === STOP_AT.length - 1, right = last || curve(s) < 0 ? -1 : 1, deep = last ? 38 : 28, back = last ? 9 : 0;
+  const x = p.x - p.dz * right * deep - p.dx * back, z = p.z + p.dx * right * deep - p.dz * back; PLOTS.push({ x, z, y: hills(x, z) });
+});

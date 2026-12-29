@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { height, line, lineCurve } from '../lib/track';
-import { live } from './look';
+import { live, shared } from './look';
 
 const PAINT = { base: 0xf3efe4, flash: 0xd21f04, dark: 0x101216, helmet: 0xffc21a };
 
@@ -86,14 +86,19 @@ export class Smoke {
   points: THREE.Points; private n = 320; private i = 0; private life = new Float32Array(this.n); private vel = new Float32Array(this.n * 3); private pos = new Float32Array(this.n * 3);
   constructor() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('life', new THREE.BufferAttribute(this.life, 1));
-    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { px: { value: 900 } },
-      vertexShader: 'attribute float life; varying float l; uniform float px; void main() { l = life; vec4 p = modelViewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * p; gl_PointSize = l > 0. ? px * ( .8 + ( 1. - l ) * 3.6 ) / -p.z : 0.; }',
-      fragmentShader: 'varying float l; void main() { float d = length( gl_PointCoord - .5 ) * 2.; gl_FragColor = vec4( .92, .90, .86, exp( -d * d * 4.5 ) * ( 1. - smoothstep( .8, 1., d ) ) * l * l * .2 * smoothstep( 1., .9, l ) ); }' }));
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { px: { value: 900 }, uNoise: shared.noise },
+      vertexShader: 'attribute float life; attribute float seed; varying float l; varying float vS; uniform float px; void main() { l = life; vS = seed; vec4 p = modelViewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * p; float age = 1. - l; gl_PointSize = l > 0. ? px * ( .5 + sqrt( age ) * ( 2.6 + 2.6 * seed ) ) / -p.z : 0.; }',
+      // Torn edges from the noise, turning slowly, and thin enough that no single puff can be picked out.
+      fragmentShader: `varying float l; varying float vS; uniform sampler2D uNoise; void main() { vec2 q = gl_PointCoord - .5; float a = vS * 6.28 + ( 1. - l ) * ( vS - .5 ) * 2., c = cos( a ), s = sin( a ); q = vec2( c * q.x - s * q.y, s * q.x + c * q.y );
+        float n = texture2D( uNoise, q * .022 + vS ).r * .6 + texture2D( uNoise, q * .055 + vS * 3. ).r * .4, d = length( q ) * 2. + ( n - .5 ) * 1.5; n = smoothstep( .3, .7, n );
+        float body = 1. - smoothstep( .15, .95, d ); gl_FragColor = vec4( mix( vec3( .50, .45, .39 ), vec3( .80, .74, .66 ), n ), body * body * ( .35 + .9 * n ) * l * l * smoothstep( 1., .86, l ) * .17 * step( length( gl_PointCoord - .5 ), .5 ) ); }` }));
+    g.setAttribute('seed', new THREE.BufferAttribute(Float32Array.from({ length: this.n }, Math.random), 1));
     this.points.frustumCulled = false;
   }
-  puff(at: THREE.Vector3) {
+  puff(at: THREE.Vector3, back = 0, dx = 0, dz = 0) { // `back`: thrown backwards at this speed
+    back *= 0.4 + Math.random();
     const i = (this.i = (this.i + 1) % this.n); this.life[i] = 1;
-    this.pos.set([at.x + (Math.random() - 0.5) * 0.4, at.y + 0.15, at.z + (Math.random() - 0.5) * 0.4], i * 3); this.vel.set([(Math.random() - 0.5) * 1.4, 0.9 + Math.random(), (Math.random() - 0.5) * 1.4], i * 3);
+    this.pos.set([at.x + (Math.random() - 0.5) * 0.4, at.y + 0.15, at.z + (Math.random() - 0.5) * 0.4], i * 3); this.vel.set([-dx * back + (Math.random() - 0.5) * 2.6, 0.25 + Math.random() * 0.7, -dz * back + (Math.random() - 0.5) * 2.6], i * 3);
   }
   update(dt: number) {
     for (let i = 0; i < this.n; i++) if (this.life[i] > 0) { this.life[i] = Math.max(0, this.life[i] - dt * 0.75); for (let k = 0; k < 3; k++) this.pos[i * 3 + k] += this.vel[i * 3 + k] * dt; }
