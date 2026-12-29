@@ -1,4 +1,4 @@
-/** The ground beside the road: which parts are mown, bare or built on, the grass blades near the camera, and trackside furniture. */
+/** The ground beside the road: which parts are mown, bare or built on, and trackside furniture. */
 import * as THREE from 'three';
 import { GATES, HALF, LENGTH, STOP_AT, at, curve, height } from '../lib/track';
 import { live, seeded, floods } from './look';
@@ -16,23 +16,6 @@ export function zones(bare: { x: number; z: number; r: number }[], gravel: (side
   c.strokeStyle = 'rgb(0,255,0)'; c.lineWidth = (HALF + 2.7) * 2; path(); c.lineCap = 'butt'; c.lineWidth = 2.4; for (const side of [-1, 1]) for (let w = HALF + 4.4; w < 26; w += 2) path(side * w, (i) => gravel(side, i) && w < wallAt(side, i) - 1.5);
   c.fillStyle = 'rgb(0,255,0)'; for (const b of bare) { c.beginPath(); c.arc(b.x, b.z, b.r, 0, 7); c.fill(); }
   const t = new THREE.CanvasTexture(el); t.flipY = false; t.anisotropy = 4; return t;
-}
-
-/** Blades of grass in a square that moves with the camera, so there are only ever a few thousand. */
-export function blades(map: THREE.Texture, n: number, span = 46) {
-  const pos: number[] = [], tip: number[] = [], rnd = seeded(5);
-  for (let b = 0; b < 7; b++) { const a = rnd() * 6.28, r = rnd() * 0.2, x = Math.cos(a) * r, z = Math.sin(a) * r, t = rnd() * 6.28, w = 0.014 + rnd() * 0.01, h = 0.1 + rnd() * 0.13, lean = 0.07; pos.push(x - Math.cos(t) * w, 0, z - Math.sin(t) * w, x + Math.cos(t) * w, 0, z + Math.sin(t) * w, x + Math.sin(t) * lean, h, z - Math.cos(t) * lean); tip.push(0, 0, 1); }
-  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('tip', new THREE.Float32BufferAttribute(tip, 1));
-  g.setAttribute('spot', new THREE.InstancedBufferAttribute(Float32Array.from({ length: n * 3 }, rnd), 3)); g.instanceCount = n;
-  const mat = live(new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.6 }), {
-    uniforms: { uZones: { value: map } }, vertexHead: 'attribute vec3 spot; attribute float tip; varying float vTip; varying float vDry; uniform sampler2D uZones;',
-    vertex: `vec2 seat = ( spot.xy - .5 ) * ${span}. , g0 = cameraPosition.xz; seat = g0 + mod( seat - g0 + ${span / 2}., ${span}. ) - ${span / 2}.; vec4 zone = texture2D( uZones, seat / ${AREA}. + .5 );
-      float fade = 1. - smoothstep( ${span * 0.3}, ${span * 0.49}, distance( seat, g0 ) ), size = fade * ( 1. - step( .3, zone.g ) ) * mix( 1.6, .42, zone.r ) * ( .7 + spot.z * .7 ); float ca = cos( spot.z * 40. ), sa = sin( spot.z * 40. );
-      transformed.xz = mat2( ca, sa, -sa, ca ) * transformed.xz; transformed *= vec3( mix( 1., size, .5 ) * step( .01, size ), size, mix( 1., size, .5 ) * step( .01, size ) ); transformed.x += sin( uTime * 2.1 + seat.x * .6 + seat.y * .3 ) * .05 * tip * size;
-      transformed += vec3( seat.x, 3.4 * sin( seat.x / 83. + .6 ) * cos( seat.y / 71. ) + 1.8 * sin( ( seat.x + seat.y ) / 47. ) + .01, seat.y ); vTip = tip; vDry = fract( spot.z * 17. );`, // the height is height() in track.ts, inside its ring of hills
-    fragmentHead: 'varying float vTip; varying float vDry;', colour: 'diffuseColor.rgb = mix( vec3( .065, .115, .024 ), mix( vec3( .115, .18, .035 ), vec3( .30, .26, .10 ), step( .97, vDry ) ), vTip );',
-  });
-  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; return m;
 }
 
 type Place = { x: number; y: number; z: number; yaw: number };

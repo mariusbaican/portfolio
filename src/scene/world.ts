@@ -7,7 +7,7 @@ import { place } from '../lib/timeline';
 import { forest, grove, type Spot } from './forest';
 import { minis, type Mini } from './sites';
 import { live, seeded, floods } from './look';
-import { AREA, SECTOR_COLOURS, blades, furniture, zones } from './verge';
+import { AREA, SECTOR_COLOURS, furniture, zones } from './verge';
 
 const std = (color: number, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) => live(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
 const up = new THREE.Vector3(0, 1, 0);
@@ -41,7 +41,7 @@ const rod = (a: number[], b: number[], r = 0.12) => {
 const plain = (g: THREE.BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 const solid = (parts: THREE.BufferGeometry[], mat: THREE.Material) => { const m = new THREE.Mesh(mergeGeometries(parts.map(plain)), mat); m.castShadow = m.receiveShadow = true; return m; };
 
-export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; /** Swaps the flat trees nearest the road for solid ones. */ plant: (file: ArrayBuffer, leaves: THREE.Texture) => void; /** For slow graphics chips: no blades of grass, flat trees, and the simple crowd at any distance. */ lighten: () => void; blades: THREE.Mesh };
+export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; /** Swaps the flat trees nearest the road for solid ones. */ plant: (file: ArrayBuffer, leaves: THREE.Texture, prepare: (o: THREE.Object3D) => Promise<unknown>) => Promise<boolean>; /** For slow graphics chips: flat trees, and the simple crowd at any distance. */ lighten: () => void; readonly light: boolean };
 
 /** Scanned surfaces, colour and bumps, from tools/surfaces.mjs. */
 export type Surfaces = Record<'asphalt' | 'grass' | 'gravel', { map: THREE.Texture; bumps: THREE.Texture }>;
@@ -187,14 +187,14 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
     const r = 0.8 + rnd() * 0.55, belt = Math.sin(x / 71 + z / 53) + Math.sin((x - 2 * z) / 97) * 0.7; spots.push({ x, y: height(x, z) - 0.15, z, r, kind: belt > 0.55 ? 3 : belt < -0.95 ? 2 : rnd() < 0.34 ? 1 : 0 });
     if (out < 330) dab(x, z, 4.2 * r, 0.5);
   }
-  // --- grass blades and trackside furniture
+  // --- trackside furniture
   const lens: THREE.Vector3[] = []; for (let y = 0; y < way[way.length - 1].from; y += 24) lens.push(shoot(place(way, y), wide).eye);
   const clear = (x: number, z: number, tall: number) => { const top = height(x, z) + tall + 1.2; return !lens.some((e) => e.y < top && Math.hypot(e.x - x, e.z - z) < 7) && !SITES.some((q) => Math.hypot(q.x - x, q.z - z) < 21); };
   group.add(furniture({ clear, straight, loose, wallAt, small, adverts }));
-  zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], bed, wallAt); const turfBlades = blades(zoneTex.value, small ? 9000 : 26000); group.add(turfBlades);
+  zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], bed, wallAt);
   shadeTex.needsUpdate = true;
   const closest = small ? [] : spots.map((s) => ({ s, d: off(s) })).filter((q) => q.d < 70).sort((a, b) => a.d - b.d).slice(0, 220).map((q) => q.s), close = new Set(closest), cards = forest([...spots.filter((s) => !close.has(s)), ...closest], treeCol, treeNor, sun, fog); let trunks: THREE.Group | null = null; group.add(cards);
-  const plant = (file: ArrayBuffer, leaves: THREE.Texture) => { trunks = grove(closest, file, leaves); group.add(trunks); cards.geometry.instanceCount = spots.length - closest.length; };
-  return { group, board, frame, sites, blades: turfBlades, plant, lighten: () => { turfBlades.visible = false; if (trunks) { trunks.visible = false; cards.geometry.instanceCount = spots.length; } for (const c of crowds) c.levels[1].distance = 0; } };
+  const plant: World['plant'] = async (file, leaves, prepare) => { const o = grove(closest, file, leaves); await prepare(o); if (light) return false; trunks = o; group.add(o); cards.geometry.instanceCount = spots.length - closest.length; return true; }; let light = false;
+  return { group, board, frame, sites, get light() { return light; }, plant, lighten: () => { light = true; if (trunks) { trunks.visible = false; cards.geometry.instanceCount = spots.length; } for (const c of crowds) c.levels[1].distance = 0; } };
 }
 
