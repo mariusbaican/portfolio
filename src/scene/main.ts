@@ -136,7 +136,7 @@ async function run() {
     // Judged by the middle of a batch of frames, twice in a row, so a few hiccups from other programs don't count against it.
     batch.push(gap); if (batch.length === 30 || (batch.length > 8 && batch.length * gap > 1)) {
       slow = batch.sort((a, b) => a - b)[batch.length >> 1]; batch.length = 0; late = slow > 0.022 ? late + 1 : 0;
-      if (late > 1 && (ratio > 0.5 || world.blades.visible)) { late = 0; if (slow > 0.045) { world.blades.visible = false; ratio = Math.min(ratio, ratio > 0.75 ? 0.75 : 0.5); } else if (ratio <= 1 && world.blades.visible) world.blades.visible = false; else ratio = ratio > 1 ? 1 : ratio > 0.75 ? 0.75 : slow > 0.03 ? 0.5 : ratio; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); }
+      if (late > 1 && (ratio > 0.5 || world.blades.visible)) { late = 0; if (slow > 0.045) { world.lighten(); ratio = Math.min(ratio, ratio > 0.75 ? 0.75 : 0.5); } else if (ratio <= 1 && world.blades.visible) world.lighten(); else ratio = ratio > 1 ? 1 : ratio > 0.75 ? 0.75 : slow > 0.03 ? 0.5 : ratio; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); }
     }
     if (calm) { const i = stops.findIndex((q, j) => j === stops.length - 1 || scrollY < (q.to + stops[j + 1].from) / 2); if (i !== place_.stop) me.s = stops[i].s; place_ = { s: stops[i].s, stop: i, k: 1, out: false }; }
     else { y += (scrollY - y) * (1 - Math.exp(-dt * 5.5)); place_ = place(stops, y); }

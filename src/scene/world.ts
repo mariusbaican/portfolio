@@ -41,7 +41,7 @@ const rod = (a: number[], b: number[], r = 0.12) => {
 const plain = (g: THREE.BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 const solid = (parts: THREE.BufferGeometry[], mat: THREE.Material) => { const m = new THREE.Mesh(mergeGeometries(parts.map(plain)), mat); m.castShadow = m.receiveShadow = true; return m; };
 
-export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; blades: THREE.Mesh };
+export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; /** For slow graphics chips: no blades of grass, and the simple crowd at any distance. */ lighten: () => void; blades: THREE.Mesh };
 
 export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adverts: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog, small: boolean, wide: boolean): World {
   const group = new THREE.Group(), rnd = seeded(11);
@@ -122,6 +122,7 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   const gantry = new THREE.Group(); gantry.position.x = 17; start.add(gantry); // well past the car, clear of a camera landing on the grid
   gantry.add(solid([box(0.5, 8, 0.5, 9, 0, -9.4), box(0.5, 8, 0.5, 10.6, 0, -9.4), box(2.4, 1.6, 17, 9.8, 7.4, -1.6), rod([9.8, 13, -9.4], [9.8, 9, 4], 0.09), box(0.5, 5, 0.5, 9.8, 8, -9.4)], steel));
   const lamps = solid([-3.2, -1.6, 0, 1.6, 3.2].flatMap((z) => [0, 1].map((k) => { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.12, 20); g.rotateZ(Math.PI / 2); g.translate(8.55, 7.8 + k * 0.75, z); return g; })), live(new THREE.MeshStandardMaterial({ color: 0x300500, emissive: 0xff2200, emissiveIntensity: 2.4 }))); gantry.add(lamps);
+  const crowds: THREE.LOD[] = [];
   const stand = (length: number) => {
     const g: THREE.BufferGeometry[] = [], rows = 11;
     for (let r = 0; r < rows; r++) g.push(box(length, 0.6 + r * 0.62, 1.05, 0, 0, -r * 1.05, 0, 0.04));
@@ -139,7 +140,10 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
     }), seats * rows);
     const m = new THREE.Matrix4(), c = new THREE.Color(), tones = [0xf4efe2, 0xe8401c, 0x20304f, 0xf5b82e, 0x6d8fb5, 0x2c2c30, 0xb9462c, 0xd9d2c2]; let n = 0;
     for (let r = 0; r < rows; r++) for (let k = 0; k < seats; k++) { if (rnd() < 0.16) continue; m.makeScale(1, 0.9 + rnd() * 0.25, 1).setPosition(-length / 2 + 0.4 + k * 0.62 + rnd() * 0.12, 0.6 + r * 0.62, -r * 1.05); crowd.setMatrixAt(n, m); crowd.setColorAt(n++, c.set(tones[(rnd() * tones.length) | 0])); }
-    crowd.count = n; crowd.receiveShadow = true; o.add(crowd); return o;
+    crowd.count = n; crowd.receiveShadow = true;
+    // From far off nobody can tell a person from a few boxes, and the boxes are a third of the work.
+    const far = new THREE.InstancedMesh(mergeGeometries([part(legs, 0), part(block(0.34, 0.44, 0.22, 0, 0.52, 0), 1), part(arm(-0.22), 2), part(arm(0.22), 2), part(block(0.2, 0.2, 0.2, 0, 0.85, 0.01), 3), part(block(0.22, 0.09, 0.22, 0, 0.97, -0.01), 4)]), crowd.material, n);
+    far.instanceMatrix = crowd.instanceMatrix; far.instanceColor = crowd.instanceColor; far.receiveShadow = true; const people = new THREE.LOD(); people.addLevel(crowd, 0); people.addLevel(far, 110); crowds.push(people); o.add(people); return o;
   };
   for (const x of [-46, 14, 74]) { const s = stand(52), px = line.x + x, pz = line.z - 17; s.position.set(px, height(px, pz) - 0.4, pz); group.add(s); }
   // flags on the grandstand roofs
@@ -180,6 +184,6 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   group.add(furniture({ clear, walled, loose, wallAt, small, adverts }));
   zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], bed, wallAt); const turfBlades = blades(zoneTex.value, small ? 9000 : 26000); group.add(turfBlades);
   shadeTex.needsUpdate = true; group.add(forest(spots, treeCol, treeNor, sun, fog));
-  return { group, board, frame, sites, blades: turfBlades };
+  return { group, board, frame, sites, blades: turfBlades, lighten: () => { turfBlades.visible = false; for (const c of crowds) c.levels[1].distance = 0; } };
 }
 
