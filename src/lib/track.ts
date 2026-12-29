@@ -100,11 +100,12 @@ export const LINE = (() => {
   for (; gap >= 4; gap /= 2) { // coarse to fine, or long bends would take forever to settle
     const n = Math.round(LENGTH / gap), next = new Float64Array(n), c = Array.from({ length: n }, (_, i) => at((i * LENGTH) / n)), was = off;
     for (let i = 0; i < n; i++) { const u = (i * was.length) / n, j = Math.floor(u); next[i] = was[j] + (was[(j + 1) % was.length] - was[j]) * (u - j); }
-    const px = (i: number) => c[i].x - c[i].dz * next[i], pz = (i: number) => c[i].z + c[i].dx * next[i];
+    // Plain arrays, kept up to date as the line moves: this runs hundreds of thousands of times before the page can show anything.
+    const room = c.map((_, i) => ROOM[Math.round((i * LENGTH) / n) % LENGTH]), nx = Float64Array.from(c, (q) => -q.dz), nz = Float64Array.from(c, (q) => q.dx), x = Float64Array.from(c, (q, i) => q.x + nx[i] * next[i]), z = Float64Array.from(c, (q, i) => q.z + nz[i] * next[i]);
     for (let k = 0; k < 500; k++) for (let i = 0; i < n; i++) {
-      const [a, b, d, e] = [i + n - 2, i + n - 1, i + 1, i + 2].map((j) => j % n);
-      const gx = px(a) - 4 * px(b) + 6 * px(i) - 4 * px(d) + px(e), gz = pz(a) - 4 * pz(b) + 6 * pz(i) - 4 * pz(d) + pz(e);
-      const room = ROOM[Math.round((i * LENGTH) / n) % LENGTH]; next[i] = Math.max(-room, Math.min(room, next[i] - (gx * -c[i].dz + gz * c[i].dx) / 6));
+      const a = i < 2 ? i + n - 2 : i - 2, b = i < 1 ? n - 1 : i - 1, d = i + 1 < n ? i + 1 : 0, e = i + 2 < n ? i + 2 : i + 2 - n;
+      const gx = x[a] - 4 * x[b] + 6 * x[i] - 4 * x[d] + x[e], gz = z[a] - 4 * z[b] + 6 * z[i] - 4 * z[d] + z[e];
+      const o = Math.max(-room[i], Math.min(room[i], next[i] - (gx * nx[i] + gz * nz[i]) / 6)); next[i] = o; x[i] = c[i].x + nx[i] * o; z[i] = c[i].z + nz[i] * o;
     }
     off = next;
   }
