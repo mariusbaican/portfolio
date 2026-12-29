@@ -20,8 +20,8 @@ const TAU = Math.PI * 2;
 
 /** Behind the car and a little above it. */
 export function chase(s: number, wide: boolean, speed = 0): Shot {
-  const back = wide ? 14 : 18, car = line(s), a = line(s - back), c = at(s - back), b = line(s + 12);
-  return { eye: new Vector3(mix(a.x, c.x, 0.35), car.y + (wide ? 5.6 : 8), mix(a.z, c.z, 0.35)), look: new Vector3(b.x, b.y + 1, b.z), fov: (wide ? 40 : 50) + speed * 9, side: 0 };
+  const back = wide ? 16 : 21, car = line(s), a = line(s - back), c = at(s - back), b = line(s + (wide ? 26 : 16)); // aimed well up the road, for sky and hills rather than asphalt
+  return { eye: new Vector3(mix(a.x, c.x, 0.35), car.y + (wide ? 4.6 : 6.8), mix(a.z, c.z, 0.35)), look: new Vector3(b.x, b.y + (wide ? 1.7 : 0.6), b.z), fov: (wide ? 40 : 50) + speed * 9, side: 0 };
 }
 
 /** Settled at a stop. On corners: in front of the car on the outside, looking back at it, with the miniature beyond. */

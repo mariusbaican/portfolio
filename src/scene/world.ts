@@ -95,16 +95,18 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   const near = Array.from({ length: LENGTH }, (_, i) => bend(i, 30));
   // Laid by hand on grass: the grain follows the ground, not the strip, and the edges are ragged. `inner` is false where the strip meets the road.
   const patch = (mat: THREE.MeshStandardMaterial, size: number, width: number, inner: boolean) => live(mat, { vertexHead: 'varying vec2 vG; varying float vE;', vertex: `vG = position.xz; vE = uv.x; vMapUv = position.xz / ${size.toFixed(1)};${mat.normalMap ? ' vNormalMapUv = vMapUv;' : ''}`, fragmentHead: 'varying vec2 vG; varying float vE;',
-    colour: `{ float d = ${inner ? 'min( vE, 1. - vE )' : '1. - vE'} * ${width.toFixed(1)}; if ( d < .75 * vn( vG * 1.1 ) + .3 * vn( vG * 4.3 ) - .12 ) discard; diffuseColor.rgb *= .8 + .32 * vn( vG / 3.7 ); }` });
+    colour: `{ float d = ${inner ? 'min( vE, 1. - vE )' : '1. - vE'} * ${width.toFixed(1)}; d -= 1.1 * vn( vG * .22 ) + .12 * vn( vG * 2.1 ) - .1; if ( d < 0. ) discard; diffuseColor.rgb *= .62 + .38 * smoothstep( 0., .4, d ); diffuseColor.rgb *= .8 + .32 * vn( vG / 3.7 ); }` });
   const gravel = patch(new THREE.MeshStandardMaterial({ color: 0xc3a57a, roughness: 1, map: speckle, normalMap: turfN }), 3.4, 9, true);
   const apron = patch(new THREE.MeshStandardMaterial({ color: 0x5b5c60, roughness: 0.9, map: speckle }), 2.6, 2.7, false);
   // Kerbs go where cars use them: inside each corner, and outside where the racing line runs wide.
   const used = [-1, 1].map((side) => LINE.map((o) => (o * side > HALF - 1.6 ? 1 : 0))), beside = (side: number, i: number, reach: number) => { for (let k = -reach; k <= reach; k++) if (used[side < 0 ? 0 : 1][(i + k + LENGTH) % LENGTH]) return true; return false; };
   const kerbed = (side: number, i: number) => beside(side, i, 7) && Math.abs(near[i % LENGTH]) > 0.0075, apronAt = (side: number, i: number) => beside(side, i, 20) && Math.abs(near[i % LENGTH]) > 0.004;
   // Every sector has its own kerb colour.
-  const straight = (i: number) => i < 150 || i > LENGTH - 95, paints = [...SECTOR_COLOURS, 0xe9e6dd].map((c) => std(c, 0.55));
+  const straight = (i: number) => i < 150 || i > LENGTH - 95, paints = [...SECTOR_COLOURS, 0xe9e6dd].map((c) => std(c, 0.85));
   for (const side of [-1, 1]) {
-    for (let k = 0; k < 4; k++) group.add(strip(side * (HALF - 0.05), side * (HALF + 1.15), 0.1, paints[k], (i) => kerbed(side, i) && (k === 3 ? (i >> 1) % 2 === 1 : (i >> 1) % 2 === 0 && sectorAt(STOP_AT.reduce((a, b) => (Math.abs(b - i) < Math.abs(a - i) ? b : a))) === k)));
+    // One colour for each unbroken kerb: that of the corner nearest its middle.
+    const tone: number[] = []; for (let i = 0; i < LENGTH; i++) { if (!kerbed(side, i)) continue; let e = i; while (e < LENGTH && kerbed(side, e)) e++; const mid = (i + e) / 2; for (let j = i; j < e; j++) tone[j] = sectorAt(STOP_AT.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a))); i = e; }
+    for (let k = 0; k < 4; k++) group.add(strip(side * (HALF - 0.05), side * (HALF + 1.15), 0.1, paints[k], (i) => kerbed(side, i) && (k === 3 ? (i >> 1) % 2 === 1 : (i >> 1) % 2 === 0 && tone[i % LENGTH] === k)));
     group.add(strip(side * (HALF - 0.1), (i) => { let n = 0; for (let k = -7; k <= 7; k++) n += +apronAt(side, (i + k + LENGTH) % LENGTH); return side * (HALF - 0.05 + 2.65 * THREE.MathUtils.smoothstep(n / 15, 0.45, 1)); }, 0.045, apron, (i) => apronAt(side, i)));
   }
   // --- run-off, as on an old-school circuit: a strip of grass, gravel where cars would leave the road, then the barrier

@@ -27,10 +27,10 @@ export function blades(map: THREE.Texture, n: number, span = 46) {
   const mat = live(new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.6 }), {
     uniforms: { uZones: { value: map } }, vertexHead: 'attribute vec3 spot; attribute float tip; varying float vTip; varying float vDry; uniform sampler2D uZones;',
     vertex: `vec2 seat = ( spot.xy - .5 ) * ${span}. , g0 = cameraPosition.xz; seat = g0 + mod( seat - g0 + ${span / 2}., ${span}. ) - ${span / 2}.; vec4 zone = texture2D( uZones, seat / ${AREA}. + .5 );
-      float fade = 1. - smoothstep( ${span * 0.3}, ${span * 0.49}, distance( seat, g0 ) ), size = fade * ( 1. - step( .3, zone.g ) ) * mix( 1.75, .62, zone.r ) * ( .7 + spot.z * .7 ); float ca = cos( spot.z * 40. ), sa = sin( spot.z * 40. );
+      float fade = 1. - smoothstep( ${span * 0.3}, ${span * 0.49}, distance( seat, g0 ) ), size = fade * ( 1. - step( .3, zone.g ) ) * mix( 1.6, .42, zone.r ) * ( .7 + spot.z * .7 ); float ca = cos( spot.z * 40. ), sa = sin( spot.z * 40. );
       transformed.xz = mat2( ca, sa, -sa, ca ) * transformed.xz; transformed *= vec3( mix( 1., size, .5 ) * step( .01, size ), size, mix( 1., size, .5 ) * step( .01, size ) ); transformed.x += sin( uTime * 2.1 + seat.x * .6 + seat.y * .3 ) * .05 * tip * size;
       transformed += vec3( seat.x, 3.4 * sin( seat.x / 83. + .6 ) * cos( seat.y / 71. ) + 1.8 * sin( ( seat.x + seat.y ) / 47. ) + .01, seat.y ); vTip = tip; vDry = fract( spot.z * 17. );`, // the height is height() in track.ts, inside its ring of hills
-    fragmentHead: 'varying float vTip; varying float vDry;', colour: 'diffuseColor.rgb = mix( vec3( .03, .062, .012 ), mix( vec3( .115, .18, .035 ), vec3( .30, .26, .10 ), step( .86, vDry ) ), vTip );',
+    fragmentHead: 'varying float vTip; varying float vDry;', colour: 'diffuseColor.rgb = mix( vec3( .065, .115, .024 ), mix( vec3( .115, .18, .035 ), vec3( .30, .26, .10 ), step( .97, vDry ) ), vTip );',
   });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; return m;
 }
@@ -72,7 +72,7 @@ export function furniture({ clear, walled, loose, wallAt, small, adverts }: Edge
   const pane = new THREE.PlaneGeometry(4.1, 3.2); pane.translate(0, 2.7, 0); const pole = new THREE.CylinderGeometry(0.05, 0.05, 4.4, 6); pole.translate(-2, 2.2, 0);
   many(pane, live(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, alphaMap: net, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, metalness: 0.5, roughness: 0.4 })), panes, false); many(pole, steel, panes);
   const panel = new THREE.PlaneGeometry(8.9, 0.95); panel.translate(0, 0.62, 0.02); panel.setAttribute('pick', new THREE.InstancedBufferAttribute(Float32Array.from(ads, (b) => b.n), 1));
-  many(panel, live(new THREE.MeshStandardMaterial({ map: adverts, roughness: 0.5, side: THREE.DoubleSide }), { vertexHead: 'attribute float pick;', vertex: `vMapUv = vec2( uv.x, 1. - ( pick + 1. - uv.y ) / ${BRANDS.length}. );` }), ads, false);
+  many(panel, live(new THREE.MeshStandardMaterial({ map: adverts, roughness: 0.5, side: THREE.DoubleSide }), { vertexHead: 'attribute float pick;', vertex: `vMapUv = vec2( uv.x, 1. - ( pick + 1. - uv.y ) / ${BRANDS.length}. );`, colour: 'if ( ! gl_FrontFacing ) diffuseColor.rgb = vec3( .09 );' }), ads, false); // plain from behind, or the names read backwards
 
   // Braking boards. Measured from where the corner starts, on its outside; how many depends on the straight before it.
   const digits = paint(384, 128, (c) => { c.fillStyle = '#f3efe4'; c.fillRect(0, 0, 384, 128); c.fillStyle = '#14160f'; c.font = '850 62px "Anybody Variable", sans-serif'; ['150', '100', '50'].forEach((t, i) => c.fillText(t, 64 + i * 128, 68, 112)); });
