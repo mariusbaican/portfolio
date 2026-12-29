@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, LENGTH, LINE, STOP_AT, at, curve, distance, height, sectorAt, pitWall } from '../lib/track';
+import { HALF, LENGTH, LINE, STOP_AT, at, curve, height, sectorAt, pitWall } from '../lib/track';
 import { PALLOW, PLACES, SITES, shoot } from '../lib/camera';
 import { place } from '../lib/timeline';
 import { forest, type Spot } from './forest';
@@ -111,13 +111,13 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   }
   // --- run-off, as on an old-school circuit: a strip of grass, gravel where cars would leave the road, then the barrier
   const edge = [-1, 1].map((side) => { let o = Float64Array.from(near, (n) => THREE.MathUtils.clamp((-side * n - 0.007) / 0.01, 0, 1)); for (let k = 0; k < 160; k++) o = o.map((v, i) => (o[(i + LENGTH - 1) % LENGTH] + 2 * v + o[(i + 1) % LENGTH]) / 4); return o; });
-  const loose = (side: number, i: number) => edge[side < 0 ? 0 : 1][(i + LENGTH) % LENGTH], wallAt = (side: number, i: number) => HALF + 7.5 + loose(side, i) * 13;
-  const room = [-1, 1].map((side) => Array.from({ length: LENGTH }, (_, i) => { const p = at(i), w = side * wallAt(side, i), x = p.x - p.dz * w, z = p.z + p.dx * w; return !straight(i) && distance(x, z) > HALF + 6 && !SITES.some((q, k) => Math.hypot(q.x - x, q.z - z) < (k === 1 ? 12 : 21)); }));
-  const walled = (side: number, i: number) => room[side < 0 ? 0 : 1][(i + LENGTH) % LENGTH], bed = (side: number, i: number) => walled(side, i) && loose(side, i) > 0.12;
+  const loose = (side: number, i: number) => edge[side < 0 ? 0 : 1][(i + LENGTH) % LENGTH];
+  // How far the barrier stands from the middle of the road, all the way round: close on the main straight, nearer the road in front of a miniature, further out where there is gravel.
+  const barrier = [-1, 1].map((side) => { let o = Array.from({ length: LENGTH }, (_, i) => { if (straight(i)) return side < 0 ? HALF + 4 : pitWall(i); const p = at(i), w = side * (HALF + 7.5), x = p.x - p.dz * w, z = p.z + p.dx * w; return HALF + 7.5 + loose(side, i) * 13 - (SITES.some((q) => Math.hypot(q.x - x, q.z - z) < 24) ? 1.7 : 0); }); for (let k = 0; k < 40; k++) o = o.map((v, i) => (o[(i + LENGTH - 1) % LENGTH] + 2 * v + o[(i + 1) % LENGTH]) / 4); return o; });
+  const wallAt = (side: number, i: number) => barrier[side < 0 ? 0 : 1][((i % LENGTH) + LENGTH) % LENGTH], bed = (side: number, i: number) => !straight((i + LENGTH) % LENGTH) && loose(side, i) > 0.12;
   for (const side of [-1, 1]) group.add(strip(side * (HALF + 3.4), (i) => side * THREE.MathUtils.lerp(HALF + 3.45, wallAt(side, i) - 1.8, THREE.MathUtils.smoothstep(loose(side, i), 0.12, 0.42)), 0.035, gravel, (i) => bed(side, i), 0, 7));
   // --- main straight: pit wall, start line, gantry, grandstand
   const steel = std(0x2a2d33, 0.4, { metalness: 0.6 }), concrete = std(0xb9b5ab, 0.85), bright = std(0xe8401c, 0.45);
-  group.add(strip(pitWall, pitWall, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1), strip(-HALF - 4, -HALF - 4, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1));
   const line = at(0), y0 = height(line.x, line.z), start = new THREE.Group(); start.position.set(line.x, y0, line.z); group.add(start);
   const gantry = new THREE.Group(); gantry.position.x = 17; start.add(gantry); // well past the car, clear of a camera landing on the grid
   gantry.add(solid([box(0.5, 8, 0.5, 9, 0, -9.4), box(0.5, 8, 0.5, 10.6, 0, -9.4), box(2.4, 1.6, 17, 9.8, 7.4, -1.6), rod([9.8, 13, -9.4], [9.8, 9, 4], 0.09), box(0.5, 5, 0.5, 9.8, 8, -9.4)], steel));
@@ -181,7 +181,7 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   // --- grass blades and trackside furniture
   const lens: THREE.Vector3[] = []; for (let y = 0; y < way[way.length - 1].from; y += 24) lens.push(shoot(place(way, y), wide).eye);
   const clear = (x: number, z: number, tall: number) => { const top = height(x, z) + tall + 1.2; return !lens.some((e) => e.y < top && Math.hypot(e.x - x, e.z - z) < 7) && !SITES.some((q) => Math.hypot(q.x - x, q.z - z) < 21); };
-  group.add(furniture({ clear, walled, loose, wallAt, small, adverts }));
+  group.add(furniture({ clear, straight, loose, wallAt, small, adverts }));
   zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], bed, wallAt); const turfBlades = blades(zoneTex.value, small ? 9000 : 26000); group.add(turfBlades);
   shadeTex.needsUpdate = true; group.add(forest(spots, treeCol, treeNor, sun, fog));
   return { group, board, frame, sites, blades: turfBlades, lighten: () => { turfBlades.visible = false; for (const c of crowds) c.levels[1].distance = 0; } };
