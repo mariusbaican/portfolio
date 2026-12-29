@@ -6,7 +6,7 @@ import { PALLOW, PLACES, SITES, shoot } from '../lib/camera';
 import { place } from '../lib/timeline';
 import { forest, type Spot } from './forest';
 import { minis, type Mini } from './sites';
-import { grain, live, seeded } from './look';
+import { live, seeded } from './look';
 import { AREA, SECTOR_COLOURS, blades, furniture, zones } from './verge';
 
 const std = (color: number, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) => live(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
@@ -43,9 +43,11 @@ const solid = (parts: THREE.BufferGeometry[], mat: THREE.Material) => { const m 
 
 export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; /** For slow graphics chips: no blades of grass, and the simple crowd at any distance. */ lighten: () => void; blades: THREE.Mesh };
 
-export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adverts: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog, small: boolean, wide: boolean): World {
+/** Scanned surfaces, colour and bumps, from tools/surfaces.mjs. */
+export type Surfaces = Record<'asphalt' | 'grass' | 'gravel', { map: THREE.Texture; bumps: THREE.Texture }>;
+
+export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: THREE.Texture, adverts: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog, small: boolean, wide: boolean): World {
   const group = new THREE.Group(), rnd = seeded(11);
-  const [speckle, speckleN] = grain(512, [[256, 0.5], [128, 0.3], [32, 0.2]], 3, 1.7), [turf, turfN] = grain(512, [[256, 0.45], [96, 0.35], [24, 0.2]], 8, 5);
 
   // --- ground, darkened where things stand on it
   const SPAN = 1400, CELLS = 240, ground = new THREE.PlaneGeometry(SPAN, SPAN, CELLS, CELLS); ground.rotateX(-Math.PI / 2);
@@ -57,27 +59,30 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   const shadeTex = new THREE.CanvasTexture(shade); shadeTex.flipY = false; shadeTex.anisotropy = 4;
   const zoneTex: { value: THREE.Texture | null } = { value: null };
   const grass = live(new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.55 }), {
-    uniforms: { uTurf: { value: turf }, uShade: { value: shadeTex }, uZones: zoneTex },
-    vertexHead: 'varying vec3 vW;', vertex: 'vW = position;', fragmentHead: 'varying vec3 vW; uniform sampler2D uTurf; uniform sampler2D uShade; uniform sampler2D uZones;',
-    colour: `{ vec2 p = vW.xz; float fine = texture2D( uTurf, p / 5.3 ).r, mid = texture2D( uTurf, p.yx / 23. + .3 ).r, big = vn( p / 38. ) * .65 + vn( p / 13. + 9. ) * .35;
+    uniforms: { uTurf: { value: surface.grass.map }, uShade: { value: shadeTex }, uZones: zoneTex },
+    vertexHead: 'varying vec3 vW;', vertex: 'vW = position; vNormalMapUv = position.xz / 3.7;', fragmentHead: 'varying vec3 vW; uniform sampler2D uTurf; uniform sampler2D uShade; uniform sampler2D uZones;',
+    colour: `{ vec2 p = vW.xz; float far = distance( cameraPosition, vW ); vec3 near3 = texture2D( uTurf, p / 3.7 ).rgb / vec3( .153, .117, .047 ), wide3 = texture2D( uTurf, mat2( .8, .6, -.6, .8 ) * p / 19. ).rgb / vec3( .153, .117, .047 ); float big = vn( p / 38. ) * .65 + vn( p / 13. + 9. ) * .35;
       vec4 zone = texture2D( uZones, p / ${AREA}. + .5 ); if ( max( abs( p.x ), abs( p.y ) ) > ${AREA / 2}. ) zone = vec4( 0. );
       float mow = smoothstep( -.12, .12, sin( ( p.x * .8 + p.y * .6 ) * .42 ) );
-      vec3 c = mix( vec3( .026, .070, .016 ), vec3( .060, .125, .026 ), big ); c = mix( c, vec3( .125, .125, .04 ), smoothstep( .62, .86, vn( p / 27. + 40. ) ) * .55 );
+      vec3 c = mix( vec3( .038, .070, .017 ), vec3( .068, .108, .026 ), big ); c = mix( c, vec3( .125, .115, .045 ), smoothstep( .62, .86, vn( p / 27. + 40. ) ) * .55 );
       vec3 wild = mix( vec3( .042, .066, .018 ), vec3( .125, .125, .042 ), smoothstep( .35, .75, vn( p / 11. + 3. ) * .6 + vn( p / 3.1 ) * .4 ) ); wild = mix( wild, vec3( .10, .075, .045 ), smoothstep( .7, .82, vn( p / 7. + 70. ) ) * .6 );
-      wild = mix( wild, vec3( .55, .48, .30 ), step( .93, h21( floor( p * 3.2 ) ) ) * smoothstep( .55, .75, vn( p / 16. + 20. ) ) * .5 * ( 1. - smoothstep( 25., 70., distance( cameraPosition, vW ) ) ) );
-      c = mix( wild, c * mix( .84, 1.12, mow ), smoothstep( .25, .75, zone.r ) ); c *= .45 + 1.1 * fine * .75 + .35 * mid;
+      wild = mix( wild, vec3( .55, .48, .30 ), step( .93, h21( floor( p * 3.2 ) ) ) * smoothstep( .55, .75, vn( p / 16. + 20. ) ) * .5 * ( 1. - smoothstep( 25., 70., far ) ) );
+      c = mix( wild, c * mix( .84, 1.12, mow ), smoothstep( .25, .75, zone.r ) ); c *= mix( vec3( 1. ), near3 * near3, .75 * ( 1. - smoothstep( 20., 120., far ) ) ) * mix( vec3( 1. ), wide3 * wide3, .7 );
       c *= texture2D( uShade, p / ${AREA}. + .5 ).r; diffuseColor.rgb = c; }`,
   });
-  grass.normalMap = turfN; grass.normalScale.set(0.55, 0.55); ground.attributes.uv.array.forEach((v, i, a) => { a[i] = v * (SPAN / 5.3); });
+  grass.normalMap = surface.grass.bumps; grass.normalScale.set(0.9, 0.9);
   const lawn = new THREE.Mesh(ground, grass); lawn.receiveShadow = true; group.add(lawn);
 
   // --- the road
-  const road = live(new THREE.MeshStandardMaterial({ roughness: 0.92, normalMap: speckleN, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 0.7 }), {
-    uniforms: { uGrit: { value: speckle } }, vertexHead: 'attribute float ideal; varying float vI; varying vec2 vR; varying vec3 vW;', vertex: 'vI = ideal; vR = uv; vW = position;',
+  const road = live(new THREE.MeshStandardMaterial({ roughness: 0.92, normalMap: surface.asphalt.bumps, normalScale: new THREE.Vector2(0.7, 0.7), envMapIntensity: 0.7 }), {
+    uniforms: { uGrit: { value: surface.asphalt.map } }, vertexHead: 'attribute float ideal; varying float vI; varying vec2 vR; varying vec3 vW;', vertex: 'vI = ideal; vR = uv; vW = position; vNormalMapUv = position.xz / 3.1;',
     fragmentHead: `#define HALF ${HALF.toFixed(3)}\n#define LAP ${LENGTH.toFixed(1)}\n#define POLE ${LINE[0].toFixed(3)}\n` + 'varying float vI; varying vec2 vR; varying vec3 vW; uniform sampler2D uGrit; float wear; float within( float v, float a, float b, float w ) { return smoothstep( a - w, a + w, v ) * ( 1. - smoothstep( b - w, b + w, v ) ); }',
-    colour: `{ float g = texture2D( uGrit, vW.xz / 2.6 ).r, x = vR.x * 2. - 1., along = vR.y * 6.; float line = vI;
+    colour: `{ vec3 grit = texture2D( uGrit, vW.xz / 3.1 ).rgb / vec3( .0160, .0123, .0116 ), broad = texture2D( uGrit, mat2( .8, .6, -.6, .8 ) * vW.xz / 13. ).rgb / vec3( .0160, .0123, .0116 ); float g = clamp( grit.g * .6, 0., 1.2 ), x = vR.x * 2. - 1., along = vR.y * 6.; float line = vI;
       wear = exp( -pow( ( abs( x - line ) - .12 ) * 9., 2. ) ) * .8 + exp( -pow( ( x - line ) * 2.6, 2. ) ) * .5; wear *= .75 + .5 * vn( vec2( x * 9., along / 14. ) );
-      vec3 c = vec3( .074, .070, .064 ) * ( .62 + .78 * g ) * ( .88 + .28 * vn( vW.xz / 9. ) ); c *= 1. - .42 * wear; c *= .93 + .07 * step( .5, fract( along / 96. ) ); 
+      float age = vn( vec2( along / 31., x * 1.3 + 5. ) ), lane = step( .5, fract( along / 94. + .12 ) );
+      vec3 c = mix( vec3( .066, .063, .060 ), vec3( .098, .094, .088 ), age ) * mix( vec3( 1. ), grit, .85 ) * mix( vec3( 1. ), broad, .55 ); c *= mix( .84, 1.04, lane ); // laid in lengths of different ages
+      c *= 1. - .55 * wear; c *= 1. - .30 * smoothstep( .55, .8, vn( vW.xz / 4.3 + 17. ) * .7 + vn( vW.xz / 1.1 ) * .3 );
+      { float seam = abs( x * HALF - .4 - .06 * vn( vec2( along * .7, 3. ) ) ), sw = fwidth( x * HALF ); c *= 1. - .55 * ( 1. - smoothstep( .015, .03 + sw, seam ) ) * ( .02 / ( .02 + sw * .4 ) ); }
       float side = x * HALF, ws = fwidth( side ), wl = fwidth( along ), paint = within( abs( side ), HALF - .32, HALF - .1, ws );                      // edge lines
       float lap = along > LAP * .5 ? along - LAP : along;                                              // the grid, painted on
       for ( int i = 0; i < 7; i ++ ) { float f = 3.1 - float( i ) * 9., q = i == 0 ? POLE : ( i % 2 == 0 ? -2.7 : 2.7 ); if ( i > 0 && POLE < 0. ) q = -q;
@@ -89,15 +94,15 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
     rough: 'roughnessFactor -= .03 * wear;',
   });
   const roadMesh = strip(-HALF, HALF, 0.07, road);
-  roadMesh.geometry.setAttribute('ideal', new THREE.Float32BufferAttribute(Array.from({ length: (LENGTH + 1) * 2 }, (_, i) => LINE[(i >> 1) % LENGTH] / HALF), 1)); speckleN.repeat.set(5, 2.4); group.add(roadMesh);
+  roadMesh.geometry.setAttribute('ideal', new THREE.Float32BufferAttribute(Array.from({ length: (LENGTH + 1) * 2 }, (_, i) => LINE[(i >> 1) % LENGTH] / HALF), 1)); group.add(roadMesh);
 
   const bend = (i: number, reach: number) => { let m = 0; for (let k = -reach; k <= reach; k += 3) { const c = curve(i + k); if (Math.abs(c) > Math.abs(m)) m = c; } return m; };
   const near = Array.from({ length: LENGTH }, (_, i) => bend(i, 30));
   // Laid by hand on grass: the grain follows the ground, not the strip, and the edges are ragged. `inner` is false where the strip meets the road.
   const patch = (mat: THREE.MeshStandardMaterial, size: number, width: number, inner: boolean) => live(mat, { vertexHead: 'varying vec2 vG; varying float vE;', vertex: `vG = position.xz; vE = uv.x; vMapUv = position.xz / ${size.toFixed(1)};${mat.normalMap ? ' vNormalMapUv = vMapUv;' : ''}`, fragmentHead: 'varying vec2 vG; varying float vE;',
     colour: `{ float d = ${inner ? 'min( vE, 1. - vE )' : '1. - vE'} * ${width.toFixed(1)}; d -= 1.1 * vn( vG * .22 ) + .12 * vn( vG * 2.1 ) - .1; if ( d < 0. ) discard; diffuseColor.rgb *= .62 + .38 * smoothstep( 0., .4, d ); diffuseColor.rgb *= .8 + .32 * vn( vG / 3.7 ); }` });
-  const gravel = patch(new THREE.MeshStandardMaterial({ color: 0xc3a57a, roughness: 1, map: speckle, normalMap: turfN }), 3.4, 9, true);
-  const apron = patch(new THREE.MeshStandardMaterial({ color: 0x5b5c60, roughness: 0.9, map: speckle }), 2.6, 2.7, false);
+  const gravel = patch(new THREE.MeshStandardMaterial({ color: 0xd2dcec, roughness: 1, map: surface.gravel.map, normalMap: surface.gravel.bumps, normalScale: new THREE.Vector2(0.45, 0.45) }), 2.3, 9, true);
+  const apron = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: surface.asphalt.map, normalMap: surface.asphalt.bumps }), 3.1, 2.7, false);
   // Kerbs go where cars use them: inside each corner, and outside where the racing line runs wide.
   const used = [-1, 1].map((side) => LINE.map((o) => (o * side > HALF - 1.6 ? 1 : 0))), beside = (side: number, i: number, reach: number) => { for (let k = -reach; k <= reach; k++) if (used[side < 0 ? 0 : 1][(i + k + LENGTH) % LENGTH]) return true; return false; };
   const kerbed = (side: number, i: number) => beside(side, i, 7) && Math.abs(near[i % LENGTH]) > 0.0075, apronAt = (side: number, i: number) => beside(side, i, 20) && Math.abs(near[i % LENGTH]) > 0.004;

@@ -21,7 +21,7 @@ async function run() {
   if (/swiftshader|llvmpipe|softpipe|basic render/i.test(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))) throw new Error('no graphics chip');
   let ratio = Math.min(devicePixelRatio, 1.75);
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // checking makes the browser wait for every shader
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.3;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   // The five start lights show how far loading has got. They come on one at a time, then all go out and the lap is yours.
   const sound = new Sound($('.sound'), calm), panel = $<HTMLElement>('.start-lights'), lamps = [...panel.querySelectorAll('i')]; let lit = 0, due = 0, allOn = () => {}; const full = new Promise<void>((r) => { allOn = r; });
   const step = (n: number) => { due = n; }, tock = setInterval(() => { if (lit >= due) return; lamps[lit++].classList.add('on'); panel.setAttribute('aria-valuenow', String(lit)); sound.beep(); if (lit === 5) { clearInterval(tock); setTimeout(allOn, 260); } }, 90);
@@ -35,13 +35,15 @@ async function run() {
   // The textures are handed out empty, so the world can be built while their pictures are still on the way.
   const arriving: Promise<unknown>[] = [], picture = (url: string, ...instead: number[]) => { const t = new THREE.Texture(); t.flipY = false; arriving.push(again(() => unpacked(url)).catch(() => new ImageData(new Uint8ClampedArray(instead), 1, 1)).then((i) => { t.image = i; t.needsUpdate = true; })); return t; }, font = (f: string) => document.fonts.load(f).catch(() => []);
   const treeCol = picture('/models/trees.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), car = again(() => file('/models/car.glb').then((r) => r.arrayBuffer()).then((b) => load.parseAsync(b, ''))); car.catch(() => {}); // awaited below
+  const scan = (name: string, grey: number) => { const map = picture(`/surfaces/${name}.webp`, grey, grey, grey, 255), bumps = picture(`/surfaces/${name}-n.webp`, 128, 128, 255, 255); map.colorSpace = THREE.SRGBColorSpace; for (const t of [map, bumps]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; } return { map, bumps }; };
+  const surface = { asphalt: scan('asphalt', 33), grass: scan('grass', 96), gravel: scan('gravel', 133) };
   adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
 
-  const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.6, 0.42, 0.62).normalize();
+  const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.66, 0.34, 0.60).normalize();
   const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
-  scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.75;
+  scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.5;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
-  const world = buildWorld(treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
+  const world = buildWorld(surface, treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
   const me = new Car((await car).scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 

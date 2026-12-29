@@ -124,7 +124,7 @@ export function dome(haze: THREE.Color, sun: THREE.Vector3) {
 
 /** The sun, as two lights: see the note on shadow maps above. */
 export function sunlight(dir: THREE.Vector3, small: boolean) {
-  const sun = new THREE.DirectionalLight(0xffd9a8, 5), spot = new THREE.DirectionalLight(0xffffff, 0);
+  const sun = new THREE.DirectionalLight(0xffd2a0, 7), spot = new THREE.DirectionalLight(0xffffff, 0);
   // Fit the big map tightly round the circuit, as the sun sees it.
   const view = new THREE.Matrix4().lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert(), v = new THREE.Vector3(), box = new THREE.Box3();
   for (const x of [-315, 335]) for (const z of [-205, 195]) for (const y of [-4, 14]) box.expandByPoint(v.set(x, y, z).applyMatrix4(view));
