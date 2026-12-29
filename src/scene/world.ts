@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, LENGTH, LINE, STOP_AT, at, curve, distance, height, sectorAt } from '../lib/track';
+import { HALF, LENGTH, LINE, STOP_AT, at, curve, distance, height, sectorAt, pitWall } from '../lib/track';
 import { PALLOW, PLACES, SITES, shoot } from '../lib/camera';
 import { place } from '../lib/timeline';
 import { forest, type Spot } from './forest';
@@ -112,7 +112,7 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, adver
   for (const side of [-1, 1]) group.add(strip(side * (HALF + 3.4), (i) => side * Math.max(HALF + 3.5, wallAt(side, i) - 1.8), 0.035, gravel, (i) => bed(side, i), 0, 7));
   // --- main straight: pit wall, start line, gantry, grandstand
   const steel = std(0x2a2d33, 0.4, { metalness: 0.6 }), concrete = std(0xb9b5ab, 0.85), bright = std(0xe8401c, 0.45);
-  group.add(strip(HALF + 4, HALF + 4, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1), strip(-HALF - 4, -HALF - 4, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1));
+  group.add(strip(pitWall, pitWall, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1), strip(-HALF - 4, -HALF - 4, 0, std(0x77756f, 0.9, { side: THREE.DoubleSide }), straight, 1.1));
   const line = at(0), y0 = height(line.x, line.z), start = new THREE.Group(); start.position.set(line.x, y0, line.z); group.add(start);
   const gantry = new THREE.Group(); gantry.position.x = 17; start.add(gantry); // well past the car, clear of a camera landing on the grid
   gantry.add(solid([box(0.5, 8, 0.5, 9, 0, -9.4), box(0.5, 8, 0.5, 10.6, 0, -9.4), box(2.4, 1.6, 17, 9.8, 7.4, -1.6), rod([9.8, 13, -9.4], [9.8, 9, 4], 0.09), box(0.5, 5, 0.5, 9.8, 8, -9.4)], steel));

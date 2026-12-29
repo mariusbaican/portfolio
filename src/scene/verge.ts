@@ -1,6 +1,6 @@
 /** The ground beside the road: which parts are mown, bare or built on, the grass blades near the camera, and trackside furniture. */
 import * as THREE from 'three';
-import { GATES, HALF, LENGTH, STOP_AT, at, curve, height } from '../lib/track';
+import { GATES, HALF, LENGTH, STOP_AT, at, curve, height, pitWall } from '../lib/track';
 import { live, seeded } from './look';
 
 export const AREA = 700;
@@ -61,7 +61,7 @@ export function furniture({ clear, walled, loose, wallAt, small, adverts }: Edge
     let run = 0; for (let i = 5; i < LENGTH; i += 9) { const k = corner(i), far = Math.abs(i - STOP_AT[k]); if (loose(side, i) > 0.7 || far > 92 || !walled(side, i - 4) || !walled(side, i + 4)) { run = 0; continue; } if (run++ % 5 > 2) continue; const p = spot(i, (j) => side * (wallAt(side, j) - 0.28)); if (clear(p.x, p.z, 1.3)) ads.push({ ...p, n: themes[k][(run - 1) % themes[k].length] }); }
   }
   for (let i = 2; i < 150; i += 4) panes.push(spot(i, () => -(HALF + 4.5))); for (let i = LENGTH - 94; i < LENGTH; i += 4) panes.push(spot(i, () => -(HALF + 4.5)));
-  for (const side of [1, -1]) for (let i = side > 0 ? -88 : -88, k = 0; i < 146; i += 12, k++) { const p = spot(i, () => side * (HALF + 3.8)); ads.push({ ...p, n: (k * 5 + (side < 0 ? 2 : 0)) % 14 }); }
+  for (const side of [1, -1]) for (let i = side > 0 ? -88 : -88, k = 0; i < 146; i += 12, k++) { const p = spot(i, (j) => (side > 0 ? pitWall(j) - 0.2 : -HALF - 3.8)); ads.push({ ...p, n: (k * 5 + (side < 0 ? 2 : 0)) % 14 }); }
   const beam = new THREE.BoxGeometry(4.15, 1, 0.12, 1, 12); { const a = beam.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) + 0.05 * Math.cos((a.getY(i) + 0.5) * Math.PI * 6)); beam.computeVertexNormals(); } beam.translate(0, 0.55, 0);
   const post = new THREE.BoxGeometry(0.12, 1.1, 0.16); post.translate(-1.9, 0.5, -0.16); many(beam, live(new THREE.MeshStandardMaterial({ color: 0xaeb4ba, roughness: 0.45, metalness: 0.55 })), beams); many(post, steel, beams, false);
   const stack = new THREE.CylinderGeometry(0.35, 0.35, 1.1, 9, 1); stack.translate(0, 0.55, 0);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, line, lineCurve } from '../src/lib/track.ts';
+import { LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, line, lineCurve, pitWall } from '../src/lib/track.ts';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { PALLOW, PLACES, SITES, lens, shoot } from '../src/lib/camera.ts';
 import { place, type Stop } from '../src/lib/timeline.ts';
@@ -88,4 +88,12 @@ for (const [W, H] of [[1440, 900], [1920, 1080], [1280, 720], [1024, 768], [390,
 test('the engine note stays in range and drops back at every gear change', () => {
   let drops = 0, before = revs(0); for (let v = 0; v <= 140; v += 0.1) { const r = revs(v); assert.ok(r > 0 && r <= 1, `${r} at ${v}`); if (r < before - 0.2) drops++; before = r; }
   assert.equal(drops, 7);
+});
+
+for (const wide of [true, false]) test(`the camera stays on the track side of the pit wall (${wide ? 'wide' : 'tall'} screen)`, () => {
+  let least = 99; for (let y = 0; y <= LAP[LAP.length - 1].from; y += 10) {
+    const p = place(LAP, y); if (p.s > 100 && p.s < LENGTH - 95) continue; const e = shoot(p, wide).eye;
+    for (let i = -94; i < 110; i++) { const q = at(i), along = (e.x - q.x) * q.dx + (e.z - q.z) * q.dz; if (Math.abs(along) < 0.6) least = Math.min(least, pitWall(i) - ((e.z - q.z) * q.dx - (e.x - q.x) * q.dz)); }
+  }
+  assert.ok(least > 0.8, `${least.toFixed(1)} m from the wall`);
 });

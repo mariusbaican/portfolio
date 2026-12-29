@@ -119,3 +119,6 @@ export const STOP_AT = [...apexes.slice(0, 6).map(clip), Math.round((apexes[7] +
 /** Where each sector begins: a footbridge over the road between two checkpoints. Projects, Experience, Education. */
 export const GATES = [Math.round(STOP_AT[0] * 0.5), Math.round((STOP_AT[3] + STOP_AT[4]) / 2), Math.round((STOP_AT[5] + STOP_AT[6]) / 2)];
 export const sectorAt = (s: number) => (s < GATES[1] ? 0 : s < GATES[2] ? 1 : 2);
+
+/** The wall on the right of the main straight, from the middle of the road. Beside the grid it swings out, because the camera flies through there. */
+export const pitWall = (i: number) => { const d = ((((i + LENGTH / 2) % LENGTH) + LENGTH) % LENGTH) - LENGTH / 2, ease = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); }; return HALF + 4 + 21 * ease((75 - d) / 35); };
