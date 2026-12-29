@@ -114,6 +114,7 @@ async function run() {
     if (flight) { flight.t += dt / flight.time; if (flight.t >= 1) { flight = null; me.s = s; } else fly = flight.t; }
     burn = Math.max(0, burn - dt); shared.cheer.value *= Math.exp(-dt * 0.7);
     me.update(flight ? mix(flight.s, s, glide(clamp(fly * 1.25, 0, 1))) : s, dt, time, burn > 0 ? 38 : 0);
+    if (me.v > 6 && me.s > LENGTH - 75 && me.s < LENGTH - 1) shared.cheer.value = Math.min(1, shared.cheer.value + dt * 3); // the stands rise as the lap is finished
     const braking = !flight && me.v > 22 && k > 0.02 && k < 0.6 && me.pitch < -0.004;
     if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < 2; j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back)); } }
     smoke.update(dt); sound.update(me.v, lineCurve(me.s), braking, burn > 0, shared.cheer.value, room.covers);
