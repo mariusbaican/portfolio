@@ -38,10 +38,6 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <meta property="og:type" content="website" />
     <meta name="theme-color" content="#26331d" />
     <link rel="preload" href={display} as="font" type="font/woff2" crossorigin />
-    <script is:inline>
-      // Starts these downloads before the 3D code arrives. Preload links would do, but Safari then fetches every file twice.
-      window.early = {}; for (const f of ['car.glb', 'trees.webp', 'trees-n.webp', 'adverts.webp']) (early[`/models/${f}`] = fetch(`/models/${f}`)).catch(() => {});
-    </script>
     <script is:inline>document.documentElement.classList.add('three'); if (location.hash || (performance.getEntriesByType('navigation')[0]?.type !== 'navigate' && sessionStorage.lap)) document.documentElement.classList.add('deep');</script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>

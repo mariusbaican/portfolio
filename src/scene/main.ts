@@ -29,8 +29,8 @@ async function run() {
   const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), again = <T>(get: () => Promise<T>) => get().catch(() => new Promise((r) => setTimeout(r, 500)).then(get));
   // A picture that won't load leaves a plain colour behind; only the car is essential.
   // Unpacked away from the main thread, so the page doesn't freeze while it happens.
-  const early = (window as unknown as { early: Record<string, Promise<Response> | undefined> }).early; // begun in the page's head; a second try starts afresh
-  const file = async (url: string) => { const begun = early[url]; delete early[url]; const r = await (begun ?? fetch(url)); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r; };
+  // Not started any earlier, from the page's head: on a slow line that holds up this code, and nothing can be built without it.
+  const file = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r; };
   const unpacked = async (url: string) => createImageBitmap(await (await file(url)).blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   // The textures are handed out empty, so the world can be built while their pictures are still on the way.
   const arriving: Promise<unknown>[] = [], picture = (url: string, ...instead: number[]) => { const t = new THREE.Texture(); t.flipY = false; arriving.push(again(() => unpacked(url)).catch(() => new ImageData(new Uint8ClampedArray(instead), 1, 1)).then((i) => { t.image = i; t.needsUpdate = true; })); return t; }, font = (f: string) => document.fonts.load(f).catch(() => []);
