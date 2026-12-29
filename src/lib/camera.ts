@@ -58,3 +58,6 @@ export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Sho
   shot.look.lerpVectors(a.look, car, smooth(k / 0.35)).lerp(b.look.clone().sub(new Vector3(q.x, q.y + 1, q.z)).applyAxisAngle(up, Math.atan2(q.dz, q.dx) - Math.atan2(p.dz, p.dx)).add(car), smooth((k - 0.6) / 0.4)); // the resting view, carried along with the car
   return shot;
 }
+
+/** Squarer windows get a wider lens at the stops, so the miniature isn't cut off at the side. */
+export const lens = ({ fov, side }: Shot, aspect: number) => { const narrow = aspect > 0.95 && aspect < 1.5 ? mix(1, 1.5 / aspect, Math.abs(side)) : 1; return (Math.atan(Math.tan((fov * Math.PI) / 360) * narrow) * 360) / Math.PI; };

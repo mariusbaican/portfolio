@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LENGTH, LINE, POINTS, STOP_AT, HALF, at, curve, height, line, lineCurve } from '../src/lib/track.ts';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { PALLOW, PLACES, shoot } from '../src/lib/camera.ts';
+import { PALLOW, PLACES, SITES, lens, shoot } from '../src/lib/camera.ts';
 import { place, type Stop } from '../src/lib/timeline.ts';
+
+// The page as it is on a 900px tall screen: legs of 230vh, 110vh longer into a new sector.
+const LAP: Stop[] = (() => { let y = 0; return PLACES.map((s, i) => { const gate = [1, 5, 7].includes(i); if (i) y += 2070 + (gate ? 990 : 0); const from = y; y += 690; return { s, from, to: y, gate }; }); })();
 
 test('the circuit closes, never crosses itself and has no kinks', () => {
   for (let i = 0; i < LENGTH; i++) {
@@ -41,7 +44,7 @@ test('the racing line uses the whole road, clips every apex and bends less than 
 });
 
 for (const wide of [true, false]) test(`the camera never whips round or stares at the ground (${wide ? 'wide' : 'tall'} screen)`, () => {
-  const stops: Stop[] = PLACES.map((s, i) => ({ s, from: i * 2760, to: i * 2760 + 690 }));
+  const stops = LAP;
   const dir = (y: number) => { const p = place(stops, y), v = shoot(p, wide); return { d: v.look.clone().sub(v.eye).normalize(), v, p }; };
   let a = dir(0), worst = { turn: 0, y: 0 }, steep = { down: 0, y: 0 };
   for (let y = 8; y <= stops[stops.length - 1].from; y += 8) {
@@ -57,11 +60,26 @@ for (const wide of [true, false]) test(`the camera never whips round or stares a
 });
 
 for (const [W, H] of [[1440, 900], [390, 844]]) test(`the car stays in the picture all the way round (${W}x${H})`, () => {
-  const wide = W > H, stops: Stop[] = PLACES.map((s, i) => ({ s, from: i * 2760, to: i * 2760 + 690 })), cam = new PerspectiveCamera(), lost: string[] = [];
+  const wide = W > H, stops: Stop[] = LAP, cam = new PerspectiveCamera(), lost: string[] = [];
   for (let y = 0; y <= stops[stops.length - 1].from; y += 16) {
     const p = place(stops, y), v = shoot(p, wide), c = line(p.s); if (p.stop === PALLOW && p.k > 0.12) continue; // there the billboard is the subject
-    cam.fov = v.fov; cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * (0.3 * Math.abs(v.side) - 0.1), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.fov = lens(v, W / H); cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * (0.3 * Math.abs(v.side) - 0.1), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const q = new Vector3(c.x, c.y + 0.6, c.z).project(cam); if (Math.abs(q.x) > 0.92 || Math.abs(q.y) > 0.92 || q.z > 1) lost.push(`${y}: stop ${p.stop} k ${p.k.toFixed(2)} at ${q.x.toFixed(2)}, ${q.y.toFixed(2)}`);
   }
   assert.deepEqual(lost, []);
+});
+
+test('on the straights the car keeps a metre of tarmac beside it, and more on the grid', () => {
+  for (let i = 0; i < LENGTH; i++) { let bend = 0; for (let k = -40; k <= 40; k += 4) bend = Math.max(bend, Math.abs(curve(i + k))); if (bend < 0.003) assert.ok(Math.abs(LINE[i]) <= HALF - 2.1, `${LINE[i]} at ${i}`); }
+  assert.ok(Math.abs(LINE[0]) <= HALF - 3);
+});
+
+for (const [W, H] of [[1440, 900], [1920, 1080], [1280, 720], [1024, 768], [390, 844]]) test(`every project's building fits in the picture at its stop (${W}x${H})`, () => {
+  const wide = W / H > 0.95, cam = new PerspectiveCamera();
+  STOP_AT.forEach((s, i) => {
+    if (i === PALLOW - 1) return; const v = shoot({ s, stop: i + 1, k: 1, out: false }, wide), q = SITES[i];
+    cam.fov = lens(v, W / H); cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * (0.3 * Math.abs(v.side) - 0.1), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    const across = new Vector3().subVectors(v.eye, new Vector3(q.x, v.eye.y, q.z)).normalize().cross(new Vector3(0, 1, 0));
+    for (const e of wide ? [-10, 10] : [-6, 6]) { const p = new Vector3(q.x, q.y + 4, q.z).addScaledVector(across, e).project(cam); assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 0.95, `corner ${i + 1}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`); if (wide) assert.ok(p.x * v.side > -0.3, `corner ${i + 1} is behind the words: ${p.x.toFixed(2)}`); }
+  });
 });

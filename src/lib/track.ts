@@ -71,8 +71,14 @@ export function curve(s: number) {
 const nearest = (p: P2) => pts.reduce((best, q, i) => (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(pts[best].x - p.x, pts[best].z - p.z) ? i : best), 0);
 export const distance = (x: number, z: number) => { let d = 1e9; for (let i = 0; i < LENGTH; i += 3) d = Math.min(d, (pts[i].x - x) ** 2 + (pts[i].z - z) ** 2); return Math.sqrt(d); };
 
-/** How far the car's middle may stray from the middle of the road: its outer wheels just reach the kerb. */
-const ROOM = HALF - 0.85;
+/** How far the car's middle may stray from the middle of the road. In corners its outer wheels just reach the kerb;
+ *  on the straights, where there is nothing to gain, it keeps over a metre of tarmac between its wheels and the grass. */
+const ROOM = (() => {
+  const bend = Float64Array.from({ length: LENGTH }, (_, i) => Math.abs(curve(i)));
+  let r = bend.map((_, i) => { let m = 0; for (let k = -24; k <= 24; k += 2) m = Math.max(m, bend[wrap(i + k)]); const u = Math.min(1, Math.max(0, (m - 0.003) / 0.01)), grid = Math.min(i, LENGTH - i) < 95; return HALF - 0.85 - (1 - u) * (grid ? 2.3 : 1.6); });
+  for (let k = 0; k < 150; k++) r = r.map((v, i) => Math.min(v, (r[(i + LENGTH - 1) % LENGTH] + 2 * v + r[(i + 1) % LENGTH]) / 4 + 0.004));
+  return r;
+})();
 
 /** The racing line, as metres to the right of the road's middle: the path with the least bending that still fits
  *  on the road. That alone makes it start wide, clip the inside of each corner and run wide again. */
@@ -85,7 +91,7 @@ export const LINE = (() => {
     for (let k = 0; k < 500; k++) for (let i = 0; i < n; i++) {
       const [a, b, d, e] = [i + n - 2, i + n - 1, i + 1, i + 2].map((j) => j % n);
       const gx = px(a) - 4 * px(b) + 6 * px(i) - 4 * px(d) + px(e), gz = pz(a) - 4 * pz(b) + 6 * pz(i) - 4 * pz(d) + pz(e);
-      next[i] = Math.max(-ROOM, Math.min(ROOM, next[i] - (gx * -c[i].dz + gz * c[i].dx) / 6));
+      const room = ROOM[Math.round((i * LENGTH) / n) % LENGTH]; next[i] = Math.max(-room, Math.min(room, next[i] - (gx * -c[i].dz + gz * c[i].dx) / 6));
     }
     off = next;
   }
@@ -109,3 +115,7 @@ const clip = (s: number) => { const side = Math.sign(curve(s)); let best = s; fo
 const apexes = apex.map(nearest);
 /** Where the car waits at each checkpoint, in lap order. The last corner is a double one. */
 export const STOP_AT = [...apexes.slice(0, 6).map(clip), Math.round((apexes[7] + apexes[8]) / 2)];
+
+/** Where each sector begins: a footbridge over the road between two checkpoints. Projects, Experience, Education. */
+export const GATES = [Math.round(STOP_AT[0] * 0.5), Math.round((STOP_AT[3] + STOP_AT[4]) / 2), Math.round((STOP_AT[5] + STOP_AT[6]) / 2)];
+export const sectorAt = (s: number) => (s < GATES[1] ? 0 : s < GATES[2] ? 1 : 2);

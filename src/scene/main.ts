@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { LENGTH, STOP_AT, height, line } from '../lib/track';
+import { GATES, LENGTH, height, line, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
-import { BOARD, PALLOW, PLACES, shoot } from '../lib/camera';
+import { BOARD, PALLOW, PLACES, lens, shoot } from '../lib/camera';
 import { dome, shared, sky, sunlight } from './look';
 import { buildWorld } from './world';
 import { Car, Smoke } from './car';
@@ -37,7 +37,7 @@ async function run() {
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x6f5a44, roughness: 0.85 });
   const measure = () => {
     W = innerWidth; H = innerHeight; wide = W / H > 0.95; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); camera.aspect = W / H; (smoke.points.material as THREE.ShaderMaterial).uniforms.px.value = H * ratio * 0.9;
-    stops = sections.map((el, i) => { const top = el.getBoundingClientRect().top + scrollY; return { s: PLACES[i], from: i ? top : 0, to: top + el.offsetHeight - H }; });
+    stops = sections.map((el, i) => { const top = el.getBoundingClientRect().top + scrollY; return { s: PLACES[i], from: i ? top : 0, to: top + el.offsetHeight - H, gate: el.classList.contains('opens') }; });
     room.measure();
     const bw = boardH * (room.el.offsetWidth / room.el.offsetHeight), y = BOARD.y; world.board.scale.set(bw, boardH, 1); world.board.position.set(0, y, 0);
     frameBits.splice(0).forEach((m) => { m.geometry.dispose(); m.removeFromParent(); });
@@ -90,9 +90,9 @@ async function run() {
   $('.rev').addEventListener('click', rev);
 
   // --- the little map
-  const dot = $<SVGCircleElement>('.map .dot'), done = [...document.querySelectorAll<SVGPathElement>('.map .done')], bounds = [0, STOP_AT[3] + 70, STOP_AT[5] + 90, LENGTH];
+  const dot = $<SVGCircleElement>('.map .dot'), done = [...document.querySelectorAll<SVGPathElement>('.map .done')], bounds = [0, GATES[1], GATES[2], LENGTH], cards = [...document.querySelectorAll<HTMLElement>('.card')];
   const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.nav a[data-sector]')];
-  let shownStop = -1, shownSector = '-';
+  let shownStop = -1, shownCard = -1, shownSector = '-';
   const chart = (s: number) => {
     const p = line(s); dot.setAttribute('cx', p.x.toFixed(1)); dot.setAttribute('cy', p.z.toFixed(1));
     done.forEach((d, i) => { d.style.strokeDashoffset = String(1 - clamp((s - bounds[i]) / (bounds[i + 1] - bounds[i]), 0, 1)); });
@@ -118,11 +118,11 @@ async function run() {
     look.x += (pointer.x - look.x) * (1 - Math.exp(-dt * 4)); look.y += (pointer.y - look.y) * (1 - Math.exp(-dt * 4));
     const flat = place_.stop === PALLOW ? k * clamp((fly - 0.9) / 0.1, 0, 1) : 0, sway = calm ? 0 : 1 - flat; eye.copy(now.eye).sub(now.look);
     const far = eye.length(); eye.applyAxisAngle(THREE.Object3D.DEFAULT_UP, (-look.x * 0.22 + Math.sin(time * 0.23) * 0.02 * k) * sway); eye.y += (look.y * far * 0.09 + Math.sin(time * 0.31) * far * 0.006) * sway;
-    camera.position.copy(now.look).add(eye); const buzz = (Math.abs(me.v) / 90) * 0.022 * (1 - k); camera.position.y += Math.sin(time * 37) * buzz; camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 1); camera.lookAt(now.look); camera.fov = now.fov; shown.side = now.side;
+    camera.position.copy(now.look).add(eye); const buzz = (Math.abs(me.v) / 90) * 0.022 * (1 - k); camera.position.y += Math.sin(time * 37) * buzz; camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 1); camera.lookAt(now.look); camera.fov = lens(now, W / H); shown.side = now.side;
     if (flight) {
       const e = glide(fly), arc = Math.sin(e * Math.PI); heading.setFromQuaternion(camera.quaternion); const turn = Math.atan2(Math.sin(heading.y - flight.yaw), Math.cos(heading.y - flight.yaw));
       heading.set(mix(flight.pitch, heading.x, e) - arc * 0.4, flight.yaw + turn * e, 0); camera.quaternion.setFromEuler(heading);
-      camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.fov = mix(flight.fov, now.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e);
+      camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.fov = mix(flight.fov, camera.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e);
     }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
     camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.3 * Math.abs(shown.side) - 0.1), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
@@ -131,6 +131,9 @@ async function run() {
     room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', words.toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
     const current = words > (place_.out ? 0.94 : 0.55) ? place_.stop : -1;
     if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (!calm && current > 0) world.sites[current - 1]?.play(); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
+    // The sector's title, while the car goes under its bridge. Backing up brings back the sector before.
+    const gate = flight || calm || k > 0.6 ? -1 : GATES.findIndex((g) => me.s > g - 58 && me.s < g + 34), name = gate < 0 ? -1 : me.v < -4 || (shownCard === gate - 1 && me.v < 1) ? gate - 1 : gate; if (name !== shownCard) { shownCard = name; cards.forEach((c, i) => c.classList.toggle('on', i === name)); }
+    root.dataset.lap = String(sectorAt(me.s));
     const sector = sections[place_.stop].dataset.sector ?? ''; if (sector !== shownSector) { shownSector = sector; navLinks.forEach((a) => (a.dataset.sector === sector ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); }
     const m = world.sites[place_.stop - 1]; if (m && !calm) m.tick(dt, time, place_.stop === 5 ? (aimed ? aim : me.root.position) : null);
     if (!room.covers) renderer.render(scene, camera);

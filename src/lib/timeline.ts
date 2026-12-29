@@ -1,5 +1,5 @@
 /** Turns a scroll position into a place on the lap. */
-export type Stop = { s: number; from: number; to: number }; // waits at s between scroll positions from and to
+export type Stop = { s: number; from: number; to: number; gate?: boolean }; // waits at s between scroll positions from and to
 /** `k` runs from 0, following the car, to 1, settled at the stop. `out` is true while driving away from it. */
 export type Place = { s: number; stop: number; k: number; out: boolean };
 
@@ -21,6 +21,6 @@ export function place(stops: Stop[], y: number): Place {
   while (y > stops[i + 1].to) i++;
   const a = stops[i], b = stops[i + 1];
   if (y >= b.from) return { s: b.s, stop: i + 1, k: 1, out: y > (b.from + b.to) / 2 };
-  const u = (y - a.to) / (b.from - a.to), out = u < 0.4;
-  return { s: a.s + (b.s - a.s) * ride(u), stop: out ? i : i + 1, k: out ? 1 - soft(u / 0.4) : soft((u - 0.4) / 0.6), out };
+  const u = (y - a.to) / (b.from - a.to), away = b.gate ? 0.3 : 0.4, near = b.gate ? 0.56 : 0.4, out = u < away; // into a new sector: stay behind the car for a while, long enough to pass under its bridge
+  return { s: a.s + (b.s - a.s) * ride(u), stop: out ? i : i + 1, k: out ? 1 - soft(u / away) : soft(Math.max(0, u - near) / (1 - near)), out };
 }

@@ -3,7 +3,7 @@ import '@fontsource-variable/anybody/standard.css';
 import '@fontsource-variable/hanken-grotesk';
 import '../styles/site.css';
 import display from '@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2?url';
-import { LENGTH, POINTS, STOP_AT } from '../lib/track';
+import { GATES, LENGTH, POINTS } from '../lib/track';
 
 const checkpoints = [
   { id: 'brick-web', sector: 'projects', label: 'Projects', title: 'brick-web', lead: 'A robotics team runs on this.',
@@ -23,7 +23,8 @@ const checkpoints = [
   { id: 'politehnica', sector: 'education', label: 'Education', title: 'POLITEHNICA Bucharest', lead: 'Computer Science and Engineering', text: '', links: [] },
 ];
 const path = (from: number, to: number) => 'M' + Array.from({ length: Math.floor((to - from) / 6) + 1 }, (_, i) => POINTS[Math.min(from + i * 6, to) % LENGTH]).map((p) => `${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join('L');
-const cuts = [0, STOP_AT[3] + 70, STOP_AT[5] + 90, LENGTH];
+const cuts = [0, GATES[1], GATES[2], LENGTH];
+const sectors = [['Projects', 'brick-web, Pallow, BrickDocs, Quickstart'], ['Experience', 'Euronews Romania, BrickBot'], ['Education', 'POLITEHNICA Bucharest']];
 const people = [['Ana', 'rose-stripe'], ['Mihai', 'ink-gingham'], ['Tom', 'sky-line'], ['Ben', 'coral-stripe']];
 const about = 'Marius Baican builds web platforms, from the database to the interface, and mentors a robotics team. Open to internships in Bucharest or remote.';
 ---
@@ -81,7 +82,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
           </div></div>
         </section>
       ) : (
-        <section class:list={["stop", { flip: c.id === "euronews" }]} id={c.id} data-stop data-sector={c.sector}>
+        <section class:list={["stop", { flip: c.id === "euronews", opens: ["brick-web", "euronews", "politehnica"].includes(c.id) }]} id={c.id} data-stop data-sector={c.sector}>
           <div class="hold"><div class="words">
             <p class="sector">{c.label}</p>
             <h2 tabindex="-1" class:list={{ long: c.title.length > 16 }}>{c.title}</h2>
@@ -100,6 +101,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
         </div></div>
       </section>
     </main>
+    <div class="cards" aria-hidden="true">{sectors.map(([name, what], i) => <div class={`card in${i}`}><p>{name}</p><span>{what}</span></div>)}</div>
     <svg class="map" viewBox="-300 -195 610 375" aria-hidden="true">
       <path class="all" d={path(0, LENGTH)} />
       {[0, 1, 2].map((i) => <path class={`done d${i}`} pathLength="1" d={path(cuts[i], cuts[i + 1])} />)}
