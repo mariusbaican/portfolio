@@ -67,7 +67,7 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
       vec3 c = mix( vec3( .038, .070, .017 ), vec3( .068, .108, .026 ), big ); c = mix( c, vec3( .125, .115, .045 ), smoothstep( .62, .86, vn( p / 27. + 40. ) ) * .55 );
       vec3 wild = mix( vec3( .042, .066, .018 ), vec3( .125, .125, .042 ), smoothstep( .35, .75, vn( p / 11. + 3. ) * .6 + vn( p / 3.1 ) * .4 ) ); wild = mix( wild, vec3( .10, .075, .045 ), smoothstep( .7, .82, vn( p / 7. + 70. ) ) * .6 );
       c = mix( wild, c * mix( .84, 1.12, mow ), smoothstep( .25, .75, zone.r ) ); c *= mix( vec3( 1. ), near3 * near3, .75 * ( 1. - smoothstep( 20., 120., far ) ) ) * mix( vec3( 1. ), wide3 * wide3, .7 );
-      c *= texture2D( uShade, p / ${AREA}. + .5 ).r; diffuseColor.rgb = c; }`,
+      c = mix( c, vec3( .022, .034, .012 ), .85 * smoothstep( 9., 26., vW.y ) ); /* the floor of the woods on the hills */ c *= texture2D( uShade, p / ${AREA}. + .5 ).r; diffuseColor.rgb = c; }`,
   });
   grass.normalMap = surface.grass.bumps; grass.normalScale.set(0.9, 0.9);
   const lawn = new THREE.Mesh(ground, grass); lawn.receiveShadow = true; group.add(lawn);
@@ -75,7 +75,7 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
   // --- the road
   const road = live(new THREE.MeshStandardMaterial({ roughness: 0.92, normalMap: surface.asphalt.bumps, normalScale: new THREE.Vector2(0.7, 0.7), envMapIntensity: 0.7 }), {
     uniforms: { uGrit: { value: surface.asphalt.map } }, vertexHead: 'attribute float ideal; varying float vI; varying vec2 vR; varying vec3 vW;', vertex: 'vI = ideal; vR = uv; vW = position; vNormalMapUv = position.xz / 3.1;',
-    fragmentHead: `#define HALF ${HALF.toFixed(3)}\n#define LAP ${LENGTH.toFixed(1)}\n#define POLE ${LINE[0].toFixed(3)}\n` + 'varying float vI; varying vec2 vR; varying vec3 vW; uniform sampler2D uGrit; float wear; float within( float v, float a, float b, float w ) { return smoothstep( a - w, a + w, v ) * ( 1. - smoothstep( b - w, b + w, v ) ); }',
+    fragmentHead: `#define HALF ${HALF.toFixed(3)}\n#define LAP ${LENGTH.toFixed(1)}\n#define POLE ${LINE[0].toFixed(3)}\n` + 'varying float vI; varying vec2 vR; varying vec3 vW; uniform sampler2D uGrit; float wear; float coat; float within( float v, float a, float b, float w ) { return smoothstep( a - w, a + w, v ) * ( 1. - smoothstep( b - w, b + w, v ) ); }',
     colour: `{ vec3 grit = texture2D( uGrit, vW.xz / 3.1 ).rgb / vec3( .0160, .0123, .0116 ), broad = texture2D( uGrit, mat2( .8, .6, -.6, .8 ) * vW.xz / 13. ).rgb / vec3( .0160, .0123, .0116 ); float g = clamp( grit.g * .6, 0., 1.2 ), x = vR.x * 2. - 1., along = vR.y * 6.; float line = vI;
       wear = exp( -pow( ( abs( x - line ) - .12 ) * 9., 2. ) ) * .8 + exp( -pow( ( x - line ) * 2.6, 2. ) ) * .5; wear *= .75 + .5 * vn( vec2( x * 9., along / 14. ) );
       float age = vn( vec2( along / 31., x * 1.3 + 5. ) ), lane = step( .5, fract( along / 94. + .12 ) );
@@ -89,7 +89,8 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
       c = mix( c, vec3( .74, .72, .67 ) * ( .8 + .3 * g ), paint * .92 );
       vec2 sq = vec2( ( lap - 4.2 ) / .72, ( side + HALF ) / .72 ); float chq = within( lap, 4.2, 5.64, wl ) * step( abs( side ), HALF - .1 ), odd = mod( floor( sq.x ) + floor( sq.y ), 2. );
       c = mix( c, mix( vec3( .012 ), vec3( .78, .76, .71 ), odd ) * ( .8 + .3 * g ), chq ); wear *= 1. - chq;
-      diffuseColor.rgb = c; }`,
+      coat = max( paint, chq ); diffuseColor.rgb = c; }`,
+    bumps: 'normal = normalize( mix( normal, nonPerturbedNormal, .75 * coat ) );', // paint fills the pits
     rough: 'roughnessFactor -= .03 * wear;',
   });
   const roadMesh = strip(-HALF, HALF, 0.07, road);
@@ -196,7 +197,7 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
   // --- trackside furniture
   const lens: THREE.Vector3[] = []; for (let y = 0; y < way[way.length - 1].from; y += 24) lens.push(shoot(place(way, y), wide).eye);
   const clear = (x: number, z: number, tall: number) => { const top = height(x, z) + tall + 1.2; return !lens.some((e) => e.y < top && Math.hypot(e.x - x, e.z - z) < 7) && !SITES.some((q) => Math.hypot(q.x - x, q.z - z) < 21); };
-  group.add(furniture({ clear, straight, loose, wallAt, small, adverts }));
+  group.add(furniture({ clear, straight, loose, wallAt, adverts }));
   zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], bed, wallAt);
   shadeTex.needsUpdate = true;
   const closest = small ? [] : spots.map((s) => ({ s, d: off(s) })).filter((q) => q.d < 70).sort((a, b) => a.d - b.d).slice(0, 220).map((q) => q.s), close = new Set(closest), cards = forest([...spots.filter((s) => !close.has(s)), ...closest], treeCol, treeNor, sun, fog); let trunks: THREE.Group | null = null; group.add(cards);

@@ -36,13 +36,17 @@ export function rest(i: number, wide: boolean): Shot {
   }
   const right = s.view.dot(s.ahead) > 0, far = wide ? 1 : 1.25;
   const look = new Vector3(car.x, car.y + 3.2, car.z).addScaledVector(s.inward, wide ? 13.5 : 13); // between the car and the miniature behind it
-  const eye = new Vector3(car.x, 0, car.z).addScaledVector(s.ahead, (wide ? 21 : 11) * far).addScaledVector(s.inward, (wide ? -22 : -27) * far);
+  const eye = new Vector3(car.x, 0, car.z).addScaledVector(s.ahead, (wide ? 18.5 : 11) * far).addScaledVector(s.inward, (wide ? -19.5 : -27) * far);
   eye.y = Math.max(car.y, height(eye.x, eye.z)) + (wide ? 8.5 : 12);
   return { eye, look, fov: wide ? 40 : 56, side: right ? -1 : 1 };
 }
 
 export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Shot {
   const a = chase(s, wide, speed), b = rest(stop, wide), shot: Shot = { eye: new Vector3(), look: new Vector3(), fov: mix(a.fov, b.fov, k), side: b.side * k };
+  if (stop === PALLOW && out) { // straight back until the whole board is in the picture, and only then round to the car
+    const u = 1 - k, back = b.eye.clone().addScaledVector(SITES[PALLOW - 1].view, -26).addScaledVector(up, 3); shot.eye.copy(b.eye).multiplyScalar((1 - u) ** 2).addScaledVector(back, 2 * u * (1 - u)).addScaledVector(a.eye, u * u);
+    shot.eye.y = Math.max(shot.eye.y, height(shot.eye.x, shot.eye.z) + 2.5); shot.look.lerpVectors(b.look, a.look, smooth((u - 0.4) / 0.5)); return shot;
+  }
   if (stop === PALLOW) { shot.eye.lerpVectors(a.eye, b.eye, k * (0.45 + 0.55 * k)).addScaledVector(up, Math.sin(k * Math.PI) * 3); shot.look.lerpVectors(a.look, b.look, smooth(k * 1.35)); return shot; } // eyes on the board early, or the car drops away and leaves only grass
   const p = line(s), car = new Vector3(p.x, p.y + 1, p.z);
   if (out && stop) { // like a trackside camera: stay put, turn with the car as it goes by, then give chase

@@ -14,7 +14,7 @@ const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion: reduce)').matches, mix = THREE.MathUtils.lerp, glide = (t: number) => t * t * t * (t * (6 * t - 15) + 10), clamp = THREE.MathUtils.clamp;
 
 async function run() {
-  const canvas = $<HTMLCanvasElement>('#scene'), small = Math.min(innerWidth, innerHeight) < 700;
+  const canvas = $<HTMLCanvasElement>('#scene'), small = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 700; // a phone, not a short window on a laptop
   // Without a graphics chip the browser draws in software, at about one frame a second. The page with the still picture is better.
   // Some browsers refuse by themselves when asked; the others give it away in the name.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true }), gl = renderer.getContext();
@@ -42,7 +42,7 @@ async function run() {
   livery.anisotropy = 8; adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
 
   const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.66, 0.34, 0.60).normalize();
-  const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
+  const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 150, 1250);
   scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.5;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
   const world = buildWorld(surface, treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group);
@@ -130,7 +130,7 @@ async function run() {
     if (i === EURONEWS && pressed) { onAir(!live); if (live) rev(); }
     const next = world.sites[i]?.play(); if (next) say(i, next);
   };
-  const dayHaze = haze.clone(), dayFog = haze.clone(), duskHaze = new THREE.Color(0x3a3444), daySun = sun.color.clone(), moon = new THREE.Color(0x8c9cff); let dusk = -1;
+  const dayHaze = haze.clone(), dayFog = haze.clone(), duskHaze = new THREE.Color(0x3a3444), daySun = sun.color.clone(), moon = new THREE.Color(0x8c9cff); let dusk = -1; const overhead = new THREE.Vector3(-0.22, 1, 0.16).normalize();
   const evening = (n: number) => { if (n === dusk) return; dusk = shared.night.value = n; haze.copy(dayHaze).lerp(duskHaze, n); scene.fog!.color.copy(dayFog).lerp(duskHaze, n); sun.color.copy(daySun).lerp(moon, n); sun.intensity = mix(7, 0.35, n); scene.environmentIntensity = mix(0.5, 0.17, n); };
   document.addEventListener('click', (e) => { const m = !hit(e) && over(e); if (m) play(world.sites.indexOf(m), true); });
   sections.forEach((el, i) => el.querySelector('.play')?.addEventListener('click', () => play(i - 1, true)));
@@ -183,10 +183,10 @@ async function run() {
     if (place_.stop <= EVENING) wish = null; { const to = dark() ? 1 : 0, n = shared.night.value; evening(Math.abs(to - n) < 0.004 ? to : n + (to - n) * (1 - Math.exp(-dt * 1.1))); if (n > 0) nearestFloods(tmp.copy(camera.position).lerp(now.look, 0.7)); }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
     camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.3 * Math.abs(shown.side) - 0.1), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
-    spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(sunDir, 30);
-    still = Math.abs(me.v) < 0.02 && burn <= 0 && !flight ? still + 1 : 0; spot.shadow.autoUpdate = still < 40; // a parked car's shadow doesn't change
+    spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(tmp.copy(sunDir).lerp(overhead, shared.night.value).normalize(), 30);
+    still = Math.abs(me.v) < 0.02 && burn <= 0 && !flight ? still + 1 : 0; spot.shadow.autoUpdate = still < 40 || (shared.night.value > 0 && shared.night.value < 1); // a parked car's shadow doesn't change
 
-    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', (place_.stop === PALLOW ? 0 : words).toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
+    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', (place_.stop === PALLOW ? 0 : words).toFixed(3)); root.classList.toggle('on-paper', flat > 0.92);
     const current = words > (place_.out ? 0.985 : 0.55) ? place_.stop : -1;
     if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (!calm && current > 0) play(current - 1); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
     // The sector's title, while the car goes under its bridge. Backing up brings back the sector before.

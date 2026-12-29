@@ -6,7 +6,7 @@ import { live, shared } from './look';
 export const PAINT = { base: 0x34487a, flash: 0xa98a4c, dark: 0x0c1430, helmet: 0xa98a4c, ink: 0xece6d6, trim: 0xcdab62 };
 
 /** Dims the light from the sky, never the sun, where the shading baked by tools/models.py says little of it gets in. */
-const shaded = <T extends THREE.MeshStandardMaterial>(mat: T, x: Parameters<typeof live>[1] = {}) => live(mat, { ...x, vertexHead: `attribute float ao; varying float vAo; ${x.vertexHead ?? ''}`, vertex: `vAo = ao; ${x.vertex ?? ''}`, fragmentHead: `varying float vAo; ${x.fragmentHead ?? ''}`,
+const shaded = <T extends THREE.MeshStandardMaterial>(mat: T, x: Parameters<typeof live>[1] = {}) => live(mat, { ...x, vertexHead: `attribute float ao; varying float vAo; ${x.vertexHead ?? ''}`, vertex: `vAo = ao; ${x.vertex ?? ''}`, fragmentHead: `#define FLOOD_AO vAo\nvarying float vAo; ${x.fragmentHead ?? ''}`,
   light: 'reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= vAo;\n#endif' });
 const weave = (() => { const d = new Uint8Array(16 * 4); for (let i = 0; i < 16; i++) { const v = ((i % 4) + (i >> 2)) % 4 < 2 ? 255 : 120; d.set([v, v, v, 255], i * 4); } return d; })();
 

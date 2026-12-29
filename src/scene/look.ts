@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 /** Values every material shares: the clock, and how windy it is. */
 export const shared = { time: { value: 0 }, cheer: { value: 0 }, noise: { value: null as THREE.Texture | null }, night: { value: 0 }, lamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } };
+/** For leaves and mesh with soft edges. The canvas keeps its own opacity, or the page behind shines through as a bright outline round every leaf. */
+export const COVER = { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 /** Where the floodlights hang. After dark, the six nearest what you look at light everything; each fades out before another takes its place. */
 export const floods: THREE.Vector3[] = [];
 export const nearestFloods = (to: THREE.Vector3) => { const near = floods.map((p) => ({ p, d: p.distanceTo(to) })).sort((a, b) => a.d - b.d); shared.lamps.value.forEach((v, i) => { const q = near[i]; if (q) v.set(q.p.x, q.p.y, q.p.z, THREE.MathUtils.clamp(((near[6]?.d ?? 1e3) - q.d) / 18, 0, 1)); }); };
@@ -35,9 +37,17 @@ float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); return texture2D( uNoi
 float cloud( vec2 p ) { p = p / 95. + uTime * vec2( .045, .02 ); float n = vn( p ) * .62 + vn( p * 2.3 + 7. ) * .27 + vn( p * 5.1 ) * .11; return 1. - .62 * smoothstep( .52, .74, n ); }
 `;
 
-const FLOODS = `if ( uNight > .01 ) { vec3 fp = cameraPosition - vViewPosition * mat3( viewMatrix ), fn = inverseTransformDirection( normal, viewMatrix ), fv = normalize( cameraPosition - fp ), fe = vec3( 0. ); float fs = 0.;
+const FLOODS = `
+#ifndef FLOOD_AO
+#define FLOOD_AO 1.
+#endif
+if ( uNight > .01 ) { float fd = FLOOD_AO; // after dark the car's own shadow map looks straight down, and stands in for the floodlights' shadows
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+  if ( receiveShadow ) fd *= mix( 1., getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1., directionalLightShadows[ 1 ].shadowBias, 5., vDirectionalShadowCoord[ 1 ] ), .85 * uNight );
+  #endif
+  vec3 fp = cameraPosition - vViewPosition * mat3( viewMatrix ), fn = inverseTransformDirection( normal, viewMatrix ), fv = normalize( cameraPosition - fp ), fe = vec3( 0. ); float fs = 0.;
   for ( int i = 0; i < 6; i ++ ) { vec3 l = uLamps[ i ].xyz - fp; float d = dot( l, l ), w = uLamps[ i ].w * 1500. / ( d + 160. ); l *= inversesqrt( d ); fe += w * max( dot( fn, l ), 0. ); fs += w * pow( max( dot( fn, normalize( l + fv ) ), 0. ), 8. + 500. * pow( 1. - roughnessFactor, 2. ) ); }
-  reflectedLight.directDiffuse += diffuseColor.rgb * fe * vec3( 1., .93, .80 ) * .8 * uNight; reflectedLight.directSpecular += fs * vec3( 1., .95, .86 ) * pow( 1. - roughnessFactor, 2. ) * 1.2 * uNight; }`;
+  reflectedLight.directDiffuse += fd * diffuseColor.rgb * fe * vec3( 1., .93, .80 ) * .8 * uNight; reflectedLight.directSpecular += fd * fd * fs * vec3( 1., .95, .86 ) * pow( 1. - roughnessFactor, 2. ) * .6 * uNight; }`;
 
 type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colour?: string; rough?: string; bumps?: string; light?: string; uniforms?: Record<string, THREE.IUniform> };
 

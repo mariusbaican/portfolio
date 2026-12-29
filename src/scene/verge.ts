@@ -19,11 +19,11 @@ export function zones(bare: { x: number; z: number; r: number }[], gravel: (side
 }
 
 type Place = { x: number; y: number; z: number; yaw: number };
-type Edge = { clear: (x: number, z: number, tall: number) => boolean; straight: (i: number) => boolean; loose: (side: number, i: number) => number; wallAt: (side: number, i: number) => number; small: boolean; adverts: THREE.Texture };
+type Edge = { clear: (x: number, z: number, tall: number) => boolean; straight: (i: number) => boolean; loose: (side: number, i: number) => number; wallAt: (side: number, i: number) => number; adverts: THREE.Texture };
 /** Barriers, tyres, fences, adverts, braking boards, light masts and the sector bridges.
  *  As on real circuits: tyres only where a car would hit head-on, adverts on the barriers with one theme per corner,
  *  and braking boards only where there is a straight long enough to need them. */
-export function furniture({ clear, straight, loose, wallAt, small, adverts }: Edge) {
+export function furniture({ clear, straight, loose, wallAt, adverts }: Edge) {
   const out = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
   const pt = (i: number, off: number) => { const p = at(i); return { x: p.x - p.dz * off, z: p.z + p.dx * off }; };
   /** A place beside the road; z points at the road. */
@@ -94,6 +94,6 @@ export function furniture({ clear, straight, loose, wallAt, small, adverts }: Ed
     // The back stays plain: it is behind the words at the next stop.
   });
 
-  if (!small) { const mast: Place[] = []; for (let i = 30; i < LENGTH; i += 62) for (const side of [-1, 1]) { const p = spot(i, (j) => side * (wallAt(side, j) + 5)); if (!straight(i) && clear(p.x, p.z, 22)) { mast.push(p); break; } } const rod = new THREE.CylinderGeometry(0.1, 0.2, 20, 8); rod.translate(0, 10, 0); const lamp = new THREE.BoxGeometry(3.4, 1.1, 0.35); lamp.rotateX(0.5); lamp.translate(0, 20, 0.3); many(rod, steel, mast); many(lamp, live(new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.5 }), { colour: 'totalEmissiveRadiance += vec3( 1., .94, .82 ) * 9. * uNight;' }), mast); for (const p of mast) floods.push(new THREE.Vector3(p.x, p.y + 20, p.z)); }
+  { const mast: Place[] = []; for (let i = 30; i < LENGTH; i += 62) for (const side of [-1, 1]) { const p = spot(i, (j) => side * (wallAt(side, j) + 5)); if (!straight(i) && clear(p.x, p.z, 22)) { mast.push(p); break; } } const rod = new THREE.CylinderGeometry(0.1, 0.2, 20, 8); rod.translate(0, 10, 0); const lamp = new THREE.BoxGeometry(3.4, 1.1, 0.35); lamp.rotateX(0.5); lamp.translate(0, 20, 0.3); many(rod, steel, mast); many(lamp, live(new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.5 }), { colour: 'totalEmissiveRadiance += vec3( 1., .94, .82 ) * 9. * uNight;' }), mast); for (const p of mast) floods.push(new THREE.Vector3(p.x, p.y + 20, p.z)); }
   return out;
 }

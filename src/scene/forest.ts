@@ -1,7 +1,7 @@
 /** The far trees: thousands in one draw call. Each is a flat card showing photographs of a detailed tree (tools/trees.py)
  *  from whichever side the camera is on, relit by the scene's own sun. */
 import * as THREE from 'three';
-import { CLOUD, live, shared } from './look';
+import { CLOUD, live, shared, COVER } from './look';
 
 export type Spot = { x: number; y: number; z: number; r: number; kind: number }; // kind: 0 oak, 1 ash, 2 poplar, 3 pine
 
@@ -29,16 +29,16 @@ export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, su
   g.setAttribute('spot', new THREE.InstancedBufferAttribute(where, 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4));
   const uniforms = { uTime: shared.time, uNoise: shared.noise, uNight: shared.night, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: new THREE.Vector2(fog.near, fog.far) } };
   const mat = new THREE.ShaderMaterial({
-    uniforms, alphaToCoverage: true,
+    uniforms, ...COVER,
     vertexShader: `${CARD} varying vec3 vP; void main() { vec4 p = card( normalize( cameraPosition - spot.xyz - vec3( 0., 4.7 * spot.w, 0. ) ) ); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
     fragmentShader: `${CLOUD.replace('#define CLOUDS', '')} ${PICK} varying vec3 vP; uniform vec3 uSun, uHaze; uniform vec2 uFog; void main() {
       vec4 a = texture2D( uCol, vCell.xy + vUv / 8. ), b = texture2D( uCol, vCell.zw + vUv / 8. ); float m = smoothstep( .3, .7, vMix ), cover = mix( a.a, b.a, m );
       float alpha = clamp( ( cover - .42 ) / max( fwidth( cover ), .06 ) + .5, 0., 1. ); if ( alpha < .04 ) discard;
       vec3 c = mix( a.rgb * a.a, b.rgb * b.a, m ) / max( cover, .01 ); c *= c;
       vec3 n = mix( texture2D( uNor, vCell.xy + vUv / 8. ).xyz, texture2D( uNor, vCell.zw + vUv / 8. ).xyz, m ) * 2. - 1.; n = normalize( vec3( n.x, n.z, -n.y ) ); n = vec3( vTurn.x * n.x + vTurn.y * n.z, n.y, -vTurn.y * n.x + vTurn.x * n.z );
-      vec3 eye = normalize( cameraPosition - vP ); float sunny = cloud( vP.xz ), through = pow( max( dot( -eye, uSun ), 0. ), 3. );
-      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( max( dot( n, uSun ) * .8 + .2, 0. ) + through * .55 ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .055, .07, .13 ) * ( 1. + n.y * .5 ), uNight );
-      c *= vTint * light; float d = distance( cameraPosition, vP ), f = smoothstep( uFog.x, uFog.y, d ); c = mix( c, uHaze, f );
+      vec3 eye = normalize( cameraPosition - vP ); float sunny = cloud( vP.xz ), away = smoothstep( 70., 320., distance( cameraPosition, vP ) ), against = away * smoothstep( -.1, .6, dot( -eye, uSun ) ), through = pow( max( dot( -eye, uSun ), 0. ), 3. );
+      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( mix( max( dot( n, uSun ) * .8 + .2, 0. ), .1 + .22 * smoothstep( .3, .9, vUv.y ), against ) + through * .55 * ( 1. - .85 * away ) ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .055, .07, .13 ) * ( 1. + n.y * .5 ), uNight );
+      c *= vTint * light * mix( 1., mix( .34, 1.05, smoothstep( .1, .75, vUv.y ) ), away ); /* far woods are dark between the crowns */ float d = distance( cameraPosition, vP ), f = smoothstep( uFog.x, uFog.y, d ); c = mix( c, uHaze, f );
       gl_FragColor = vec4( c, alpha );
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -58,7 +58,7 @@ export function grove(spots: Spot[], file: ArrayBuffer, leaves: THREE.Texture) {
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(file, o, m), 1)); o += m * 2 + (m % 2) * 2; kinds.push(g);
   }
   // Both colours are stored as square roots; the leaves keep their own direction on both sides, and let the sun through.
-  const mat = live(new THREE.MeshStandardMaterial({ map: leaves, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.32, alphaToCoverage: true }), {
+  const mat = live(new THREE.MeshStandardMaterial({ map: leaves, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.32, ...COVER }), {
     vertex: 'transformed.x += ( sin( uTime * 1.2 + instanceMatrix[ 3 ].x * .07 ) * .6 + sin( uTime * 2.9 + instanceMatrix[ 3 ].z * .3 + position.z * 9. ) * .25 ) * position.y * position.y * .026;',
     fragmentHead: '#undef DOUBLE_SIDED',
     colour: 'diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * 4. * vColor.rgb * vColor.rgb * vec3( .82, 1.1, .8 ); { vec2 q = fwidth( vMapUv ) * 1024.; diffuseColor.a *= 1. + .1 * max( log2( max( q.x, q.y ) ), 0. ); } /* or crowns thin out with distance */',
