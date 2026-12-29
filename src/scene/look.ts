@@ -72,7 +72,7 @@ export function sky(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
     side: THREE.BackSide, uniforms: { sun: { value: sun } },
     vertexShader: 'varying vec3 p; void main() { p = normalize( position ); gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }',
     fragmentShader: `varying vec3 p; uniform vec3 sun; void main() { vec3 d = normalize( p ); float y = d.y;
-      vec3 c = mix( vec3( 1.25, .95, .68 ), vec3( .30, .52, .95 ), smoothstep( .0, .55, y ) );
+      vec3 c = mix( vec3( 1.35, .86, .50 ), vec3( .24, .44, .92 ), smoothstep( .0, .5, y ) );
       c = mix( c, vec3( .05, .075, .035 ), smoothstep( .02, -.06, y ) );
       float a = max( dot( d, sun ), 0. ); c += vec3( 1., .72, .4 ) * ( pow( a, 12. ) * 1.2 + pow( a, 400. ) * 30. );
       c += vec3( 1.6 ) * smoothstep( .1, .0, abs( y - .62 ) ) * smoothstep( .2, .9, sin( atan( d.z, d.x ) * 3. ) );
@@ -83,13 +83,13 @@ export function sky(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
 }
 
 /** The sky you see: hazy at the edge of the world, deeper blue above, with slow streaks of cloud. */
-export function dome(haze: THREE.Color) {
+export function dome(haze: THREE.Color, sun: THREE.Vector3) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { haze: { value: haze }, uTime: shared.time },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { haze: { value: haze }, sun: { value: sun }, uTime: shared.time },
     vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }',
-    fragmentShader: CLOUD + `varying vec3 p; uniform vec3 haze; void main() { vec3 d = normalize( p ); float y = max( d.y, 0. );
-      vec3 c = mix( haze, vec3( .16, .33, .50 ), smoothstep( .0, .32, y ) ); vec2 q = d.xz / ( y + .16 ) * 1.4 + uTime * .006; float n = vn( q * vec2( 1., 2.4 ) ) * .55 + vn( q * 2.7 ) * .3 + vn( q * 6. ) * .15;
-      c = mix( c, vec3( .95, .88, .76 ), smoothstep( .5, .85, n ) * smoothstep( .03, .2, y ) * .7 ); gl_FragColor = vec4( c, 1. );
+    fragmentShader: CLOUD + `varying vec3 p; uniform vec3 haze, sun; void main() { vec3 d = normalize( p ); float y = max( d.y, 0. );
+      float a = max( dot( d, sun ), 0. ); vec3 c = mix( haze, vec3( .10, .25, .52 ), smoothstep( -.01, .26, y ) ); c += vec3( 1., .55, .2 ) * ( pow( a, 6. ) * .35 + pow( a, 60. ) * .5 ) + vec3( 1., .8, .5 ) * smoothstep( .9994, .9998, a ) * 6.; vec2 q = d.xz / ( y + .16 ) * 1.4 + uTime * .006; float n = vn( q * vec2( 1., 2.4 ) ) * .55 + vn( q * 2.7 ) * .3 + vn( q * 6. ) * .15;
+      c = mix( c, vec3( 1.05, .86, .68 ), smoothstep( .5, .85, n ) * smoothstep( .03, .2, y ) * .7 ); gl_FragColor = vec4( c, 1. );
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -98,7 +98,7 @@ export function dome(haze: THREE.Color) {
 
 /** The sun, as two lights: see the note on shadow maps above. */
 export function sunlight(dir: THREE.Vector3, small: boolean) {
-  const sun = new THREE.DirectionalLight(0xffdcae, 4.4), spot = new THREE.DirectionalLight(0xffffff, 0);
+  const sun = new THREE.DirectionalLight(0xffd9a8, 5), spot = new THREE.DirectionalLight(0xffffff, 0);
   // Fit the big map tightly round the circuit, as the sun sees it.
   const view = new THREE.Matrix4().lookAt(dir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert(), v = new THREE.Vector3(), box = new THREE.Box3();
   for (const x of [-315, 335]) for (const z of [-205, 195]) for (const y of [-4, 14]) box.expandByPoint(v.set(x, y, z).applyMatrix4(view));

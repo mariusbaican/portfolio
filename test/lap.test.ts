@@ -60,7 +60,7 @@ for (const [W, H] of [[1440, 900], [390, 844]]) test(`the car stays in the pictu
   const wide = W > H, stops: Stop[] = PLACES.map((s, i) => ({ s, from: i * 2760, to: i * 2760 + 690 })), cam = new PerspectiveCamera(), lost: string[] = [];
   for (let y = 0; y <= stops[stops.length - 1].from; y += 16) {
     const p = place(stops, y), v = shoot(p, wide), c = line(p.s); if (p.stop === PALLOW && p.k > 0.12) continue; // there the billboard is the subject
-    cam.fov = v.fov; cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * (0.36 * Math.abs(v.side) - 0.13), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    cam.fov = v.fov; cam.aspect = W / H; cam.position.copy(v.eye); cam.lookAt(v.look); cam.setViewOffset(W, H, wide ? -W * 0.2 * v.side : 0, wide ? 0 : H * (0.3 * Math.abs(v.side) - 0.1), W, H); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const q = new Vector3(c.x, c.y + 0.6, c.z).project(cam); if (Math.abs(q.x) > 0.92 || Math.abs(q.y) > 0.92 || q.z > 1) lost.push(`${y}: stop ${p.stop} k ${p.k.toFixed(2)} at ${q.x.toFixed(2)}, ${q.y.toFixed(2)}`);
   }
   assert.deepEqual(lost, []);

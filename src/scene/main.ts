@@ -15,16 +15,17 @@ const root = document.documentElement, calm = matchMedia('(prefers-reduced-motio
 async function run() {
   const canvas = $<HTMLCanvasElement>('#scene'), small = Math.min(innerWidth, innerHeight) < 700;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  let ratio = Math.min(devicePixelRatio, small ? 1.75 : 2);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  let ratio = Math.min(devicePixelRatio, 1.75);
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // checking makes the browser wait for every shader
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.3;
   const lights = [...document.querySelectorAll('.lights i')], step = (n: number) => lights.forEach((l, i) => l.classList.toggle('on', i < n));
   step(1);
   const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pictures = new THREE.TextureLoader(), [carModel, treeCol, treeNor] = await Promise.all([load.loadAsync('/models/car.glb'), pictures.loadAsync('/models/trees.webp'), pictures.loadAsync('/models/trees-n.webp'), document.fonts.load('900 40px "Anybody Variable"'), document.fonts.load('800 40px Gabarito')]);
   step(2); await new Promise((r) => setTimeout(r));
 
-  const scene = new THREE.Scene(), haze = new THREE.Color(0xb9bda6), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.52, 0.6, 0.62).normalize();
-  const air = dome(haze); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
-  scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.62;
+  const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.6, 0.42, 0.62).normalize();
+  const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
+  scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.75;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
   const world = buildWorld(treeCol, treeNor, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
   const me = new Car(carModel.scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
@@ -33,7 +34,7 @@ async function run() {
   // --- how big things are on this screen
   const sections = [...document.querySelectorAll<HTMLElement>('[data-stop]')]; let stops: Stop[] = [], W = 0, H = 0, wide = true;
   const boardH = BOARD.h, frameBits: THREE.Mesh[] = [];
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.5, metalness: 0.5 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x6f5a44, roughness: 0.85 });
   const measure = () => {
     W = innerWidth; H = innerHeight; wide = W / H > 0.95; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); camera.aspect = W / H; (smoke.points.material as THREE.ShaderMaterial).uniforms.px.value = H * ratio * 0.9;
     stops = sections.map((el, i) => { const top = el.getBoundingClientRect().top + scrollY; return { s: PLACES[i], from: i ? top : 0, to: top + el.offsetHeight - H }; });
@@ -73,11 +74,19 @@ async function run() {
   addEventListener('popstate', () => { const to = sections.findIndex((x) => x.id === location.hash.slice(1)); go(Math.max(0, to)); });
   history.scrollRestoration = 'manual';
 
+  const V3 = () => new THREE.Vector3(), eye = V3(), focus = V3(), tmp = V3();
   // --- things to play with
   const ray = new THREE.Raycaster(), hit = (e: PointerEvent | MouseEvent) => { ray.setFromCamera(new THREE.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2), camera); return ray.ray.distanceToPoint(me.root.position) < 2.4; };
   const rev = () => { burn = 1.5; me.shake = 1; shared.cheer.value = 1; };
   document.addEventListener('click', (e) => { if (!room.shown && !(e.target as Element).closest('a,button') && hit(e)) rev(); });
-  document.addEventListener('pointermove', (e) => { document.body.style.cursor = !room.shown && e.pointerType === 'mouse' && hit(e) ? 'pointer' : ''; }, { passive: true });
+  document.addEventListener('pointermove', (e) => { document.body.style.cursor = !room.shown && e.pointerType === 'mouse' && (hit(e) || over(e)) ? 'pointer' : ''; }, { passive: true });
+  // Each corner's miniature: hover to aim, click to run it, drag sideways to turn the gears.
+  const aim = new THREE.Vector3(); let aimed = false, pull: number | null = null;
+  const mini = () => (!flight && place_.stop && place_.k > 0.75 ? world.sites[place_.stop - 1] : null) ?? null;
+  const over = (e: PointerEvent | MouseEvent) => { const m = mini(); if (!m || (e.target as Element).closest('a,button')) return null; hit(e); return ray.ray.distanceToPoint(tmp.copy(m.group.position).setY(m.group.position.y + 5)) < 11 ? m : null; };
+  document.addEventListener('pointerdown', (e) => { if (over(e)?.turn) pull = e.clientX; }); addEventListener('pointerup', () => { pull = null; }); addEventListener('pointercancel', () => { pull = null; });
+  document.addEventListener('pointermove', (e) => { aimed = !!mini() && e.pointerType === 'mouse'; if (aimed) { hit(e); ray.ray.at(45, aim); } if (pull !== null) { mini()?.turn?.(e.clientX - pull); pull = e.clientX; } }, { passive: true });
+  document.addEventListener('click', (e) => { if (!hit(e)) over(e)?.play(); });
   $('.rev').addEventListener('click', rev);
 
   // --- the little map
@@ -89,12 +98,12 @@ async function run() {
     done.forEach((d, i) => { d.style.strokeDashoffset = String(1 - clamp((s - bounds[i]) / (bounds[i + 1] - bounds[i]), 0, 1)); });
   };
 
-  const V3 = () => new THREE.Vector3(), eye = V3(), focus = V3(), tmp = V3(); let now = shoot(place_, wide);
+  let now = shoot(place_, wide);
   const frame = (ms: number) => {
     requestAnimationFrame(frame); if (document.hidden) { last = ms; return; }
     const dt = Math.min((ms - last) / 1000, 0.05); last = ms; if (dt <= 0) return; if (!calm) time += dt; shared.time.value = time;
     // Drop some sharpness rather than smoothness when a computer can't keep up.
-    if (++frames > 40) { slow = mix(slow, dt, 0.04); if (slow > 0.024 && ratio > 1) { ratio = Math.max(1, ratio - 0.25); slow = 0.012; frames = 0; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } }
+    if (++frames > 40) { slow = mix(slow, dt, 0.04); if (slow > 0.022 && (ratio > 0.75 || world.blades.visible)) { if (ratio <= 1 && world.blades.visible) world.blades.visible = false; else ratio = Math.max(0.75, ratio - 0.25); slow = 0.012; frames = 0; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } }
     if (calm) { const i = stops.findIndex((q, j) => j === stops.length - 1 || scrollY < (q.to + stops[j + 1].from) / 2); if (i !== place_.stop) me.s = stops[i].s; place_ = { s: stops[i].s, stop: i, k: 1, out: false }; }
     else { y += (scrollY - y) * (1 - Math.exp(-dt * 5.5)); place_ = place(stops, y); }
     const { s, k } = place_; let fly = 1; // 1 once landed
@@ -102,7 +111,7 @@ async function run() {
     burn = Math.max(0, burn - dt); shared.cheer.value *= Math.exp(-dt * 0.7);
     me.update(flight ? mix(flight.s, s, glide(clamp(fly * 1.25, 0, 1))) : s, dt, time, burn > 0 ? 38 : 0);
     const braking = !flight && me.v > 22 && k > 0.02 && k < 0.6 && me.pitch < -0.004;
-    if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; smoke.puff(tmp, focus.set(0, 0, 0)); }
+    if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < 2; j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back)); } }
     smoke.update(dt);
 
     now = shoot(place_, wide, clamp(Math.abs(me.v) / 90, 0, 1));
@@ -116,13 +125,14 @@ async function run() {
       camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.fov = mix(flight.fov, now.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e);
     }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
-    camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.36 * Math.abs(shown.side) - 0.13), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
+    camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.3 * Math.abs(shown.side) - 0.1), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
     spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(sunDir, 30);
 
     room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', words.toFixed(3)); root.classList.toggle('on-paper', flat > 0.8);
     const current = words > (place_.out ? 0.94 : 0.55) ? place_.stop : -1;
-    if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
+    if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (!calm && current > 0) world.sites[current - 1]?.play(); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
     const sector = sections[place_.stop].dataset.sector ?? ''; if (sector !== shownSector) { shownSector = sector; navLinks.forEach((a) => (a.dataset.sector === sector ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); }
+    const m = world.sites[place_.stop - 1]; if (m && !calm) m.tick(dt, time, place_.stop === 5 ? (aimed ? aim : me.root.position) : null);
     if (!room.covers) renderer.render(scene, camera);
   };
   if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }

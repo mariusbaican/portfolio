@@ -5,7 +5,9 @@ import { HALF, LENGTH, LINE, STOP_AT, at, curve, height } from '../lib/track';
 import { PALLOW, PLACES, SITES, shoot } from '../lib/camera';
 import { place } from '../lib/timeline';
 import { forest, type Spot } from './forest';
+import { minis, type Mini } from './sites';
 import { grain, live, seeded } from './look';
+import { AREA, blades, furniture, zones } from './verge';
 
 const std = (color: number, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) => live(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
 const up = new THREE.Vector3(0, 1, 0);
@@ -43,28 +45,7 @@ const rod = (a: number[], b: number[], r = 0.12) => {
 const plain = (g: THREE.BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 const solid = (parts: THREE.BufferGeometry[], mat: THREE.Material) => { const m = new THREE.Mesh(mergeGeometries(parts.map(plain)), mat); m.castShadow = m.receiveShadow = true; return m; };
 
-/** Stand-ins until each corner gets its finished miniature: plain white card, like an architect's model. */
-function massing(i: number): THREE.BufferGeometry[] {
-  if (i === 0) return [ // a paddock: one gate, five buildings
-    box(9, 7, 8, -9, 0, -8), box(8, 5, 7, 2, 0, -10), box(8, 9, 8, 12, 0, -6), box(7, 4.5, 7, -11, 0, 5), box(8, 6, 6, 11, 0, 6),
-    box(1, 5, 1, -3, 0, 9), box(1, 5, 1, 3, 0, 9), box(7, 1, 1.2, 0, 5, 9), ...[-11, -5, 5, 11].map((x) => rod([0, 0.5, 4], [x, 0.5, x % 2 ? -4 : 2], 0.25))];
-  if (i === 2) return [ // a workshop with a saw-tooth roof
-    box(24, 6, 13), ...[-9, -3, 3, 9].map((x) => { const g = new THREE.CylinderGeometry(3.4, 3.4, 13, 3); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 6); g.scale(1, 0.8, 1); g.translate(x, 7.2, 0); return g; }), box(7, 0.8, 5, 0, 0, 11), box(5, 2.2, 3, 0, 0.8, 11)];
-  if (i === 3) return [ // pit garages and a gantry
-    ...[-10.5, -3.5, 3.5, 10.5].flatMap((x) => [box(0.6, 5, 9, x - 3.3, 0, -4), box(6.4, 5, 0.6, x, 0, -8.2)]), box(28.6, 1, 11, 0, 5, -3), box(0.6, 5, 9, 14, 0, -4), box(28, 0.25, 9, 0, 0, 6),
-    ...[-4, 4].map((x) => box(0.5, 4.2, 0.5, x, 0, 6)), box(9, 0.5, 0.8, 0, 4.2, 6)];
-  if (i === 4) return [ // a TV compound: van, dish, camera tower
-    box(13, 5.5, 4.6, -5, 1, 0, 0.12), box(3.4, 3.6, 4.4, 4, 1, 1, 0.12), ...[-9, -1, 4].flatMap((x) => [-1.9, 2.2].map((z) => { const g = new THREE.CylinderGeometry(1, 1, 0.8, 24); g.rotateX(Math.PI / 2); g.translate(x, 1, z + (x > 2 ? 0.7 : 0)); return g; })),
-    (() => { const g = new THREE.SphereGeometry(3.2, 32, 12, 0, Math.PI * 2, 0, 0.95); g.rotateX(2.2); g.translate(-7, 11.4, 1.6); return g; })(), rod([-7, 6.4, 0], [-7, 9, 0], 0.3),
-    rod([11, 0, -5], [12.4, 10, -6.4]), rod([14, 0, -5], [12.6, 10, -6.4]), rod([11, 0, -8], [12.4, 10, -6.6]), rod([14, 0, -8], [12.6, 10, -6.6]), box(4, 0.4, 4, 12.5, 10, -6.5), box(1.4, 1.4, 2.6, 12.5, 11.2, -6)];
-  if (i === 5) return [ // a leaderboard and a podium
-    box(12, 22, 1.6, 0, 0, -4), ...Array.from({ length: 10 }, (_, k) => box(10.6, 1.5, 0.6, 0, 19.6 - k * 2, -3)), box(4.4, 3, 4, 0, 0, 5), box(4.4, 2.1, 4, -4.5, 0, 5), box(4.4, 1.5, 4, 4.5, 0, 5)];
-  return [ // a small campus around a hall
-    box(18, 8, 9, 0, 0, -6), box(7, 6, 16, -12, 0, 2), box(7, 6, 16, 12, 0, 2), box(20, 1, 11, 0, 8, -6), ...[-6, -3.6, -1.2, 1.2, 3.6, 6].map((x) => rod([x, 0, 0], [x, 7, 0], 0.45)), box(15, 1, 3, 0, 7, -0.4), box(4, 7, 4, 0, 9, -6), box(5, 0.8, 5, 0, 16, -6),
-    ...[0, 1, 2].map((k) => box(15 - k, 0.4, 3.6 - k, 0, k * 0.4, 1.4))];
-}
-
-export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group };
+export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; blades: THREE.Mesh };
 
 export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog, small: boolean, wide: boolean): World {
   const group = new THREE.Group(), rnd = seeded(11);
@@ -76,22 +57,26 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
   for (let i = 0; i < gp.count; i++) gp.setY(i, height(gp.getX(i), gp.getZ(i)));
   ground.computeVertexNormals();
   const shade = document.createElement('canvas'); shade.width = shade.height = 2048; const sc = shade.getContext('2d')!; sc.fillStyle = '#fff'; sc.fillRect(0, 0, 2048, 2048);
-  const AREA = 700, dab = (x: number, z: number, r: number, a: number) => { const k = 2048 / AREA, g = sc.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.55, `rgba(0,0,0,${a * 0.55})`); g.addColorStop(1, 'rgba(0,0,0,0)'); sc.setTransform(r * k, 0, 0, r * k, (x / AREA + 0.5) * 2048, (z / AREA + 0.5) * 2048); sc.fillStyle = g; sc.fillRect(-1, -1, 2, 2); };
+  const dab = (x: number, z: number, r: number, a: number) => { const k = 2048 / AREA, g = sc.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.55, `rgba(0,0,0,${a * 0.55})`); g.addColorStop(1, 'rgba(0,0,0,0)'); sc.setTransform(r * k, 0, 0, r * k, (x / AREA + 0.5) * 2048, (z / AREA + 0.5) * 2048); sc.fillStyle = g; sc.fillRect(-1, -1, 2, 2); };
   const shadeTex = new THREE.CanvasTexture(shade); shadeTex.flipY = false; shadeTex.anisotropy = 4;
+  const zoneTex: { value: THREE.Texture | null } = { value: null };
   const grass = live(new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.55 }), {
-    uniforms: { uTurf: { value: turf }, uShade: { value: shadeTex }, uTurfN: { value: turfN } },
-    vertexHead: 'varying vec3 vW;', vertex: 'vW = position;', fragmentHead: 'varying vec3 vW; uniform sampler2D uTurf; uniform sampler2D uShade;',
+    uniforms: { uTurf: { value: turf }, uShade: { value: shadeTex }, uZones: zoneTex },
+    vertexHead: 'varying vec3 vW;', vertex: 'vW = position;', fragmentHead: 'varying vec3 vW; uniform sampler2D uTurf; uniform sampler2D uShade; uniform sampler2D uZones;',
     colour: `{ vec2 p = vW.xz; float fine = texture2D( uTurf, p / 5.3 ).r, mid = texture2D( uTurf, p.yx / 23. + .3 ).r, big = vn( p / 38. ) * .65 + vn( p / 13. + 9. ) * .35;
+      vec4 zone = texture2D( uZones, p / ${AREA}. + .5 ); if ( max( abs( p.x ), abs( p.y ) ) > ${AREA / 2}. ) zone = vec4( 0. );
       float mow = smoothstep( -.12, .12, sin( ( p.x * .8 + p.y * .6 ) * .42 ) );
       vec3 c = mix( vec3( .026, .070, .016 ), vec3( .060, .125, .026 ), big ); c = mix( c, vec3( .125, .125, .04 ), smoothstep( .62, .86, vn( p / 27. + 40. ) ) * .55 );
-      c *= mix( .84, 1.12, mow ); c *= .45 + 1.1 * fine * .75 + .35 * mid;
+      vec3 wild = mix( vec3( .042, .066, .018 ), vec3( .125, .125, .042 ), smoothstep( .35, .75, vn( p / 11. + 3. ) * .6 + vn( p / 3.1 ) * .4 ) ); wild = mix( wild, vec3( .10, .075, .045 ), smoothstep( .7, .82, vn( p / 7. + 70. ) ) * .6 );
+      wild = mix( wild, vec3( .55, .48, .30 ), step( .93, h21( floor( p * 3.2 ) ) ) * smoothstep( .55, .75, vn( p / 16. + 20. ) ) * .5 * ( 1. - smoothstep( 25., 70., distance( cameraPosition, vW ) ) ) );
+      c = mix( wild, c * mix( .84, 1.12, mow ), smoothstep( .25, .75, zone.r ) ); c *= .45 + 1.1 * fine * .75 + .35 * mid;
       c *= texture2D( uShade, p / ${AREA}. + .5 ).r; diffuseColor.rgb = c; }`,
   });
-  grass.normalMap = turfN; ground.attributes.uv.array.forEach((v, i, a) => { a[i] = v * (SPAN / 5.3); });
+  grass.normalMap = turfN; grass.normalScale.set(0.55, 0.55); ground.attributes.uv.array.forEach((v, i, a) => { a[i] = v * (SPAN / 5.3); });
   const lawn = new THREE.Mesh(ground, grass); lawn.receiveShadow = true; group.add(lawn);
 
   // --- the road
-  const road = live(new THREE.MeshStandardMaterial({ roughness: 0.82, normalMap: speckleN, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 0.7 }), {
+  const road = live(new THREE.MeshStandardMaterial({ roughness: 0.92, normalMap: speckleN, normalScale: new THREE.Vector2(0.5, 0.5), envMapIntensity: 0.7 }), {
     uniforms: { uGrit: { value: speckle } }, vertexHead: 'attribute float ideal; varying float vI; varying vec2 vR; varying vec3 vW;', vertex: 'vI = ideal; vR = uv; vW = position;',
     fragmentHead: `#define HALF ${HALF.toFixed(3)}\n#define LAP ${LENGTH.toFixed(1)}\n#define POLE ${LINE[0].toFixed(3)}\n` + 'varying float vI; varying vec2 vR; varying vec3 vW; uniform sampler2D uGrit; float wear; float within( float v, float a, float b, float w ) { return smoothstep( a - w, a + w, v ) * ( 1. - smoothstep( b - w, b + w, v ) ); }',
     colour: `{ float g = texture2D( uGrit, vW.xz / 2.6 ).r, x = vR.x * 2. - 1., along = vR.y * 6.; float line = vI;
@@ -105,7 +90,7 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
       vec2 sq = vec2( ( lap - 4.2 ) / .72, ( side + HALF ) / .72 ); float chq = within( lap, 4.2, 5.64, wl ) * step( abs( side ), HALF - .1 ), odd = mod( floor( sq.x ) + floor( sq.y ), 2. );
       c = mix( c, mix( vec3( .012 ), vec3( .78, .76, .71 ), odd ) * ( .8 + .3 * g ), chq ); wear *= 1. - chq;
       diffuseColor.rgb = c; }`,
-    rough: 'roughnessFactor -= .1 * wear;',
+    rough: 'roughnessFactor -= .03 * wear;',
   });
   const roadMesh = strip(-HALF, HALF, 0.07, road);
   roadMesh.geometry.setAttribute('ideal', new THREE.Float32BufferAttribute(Array.from({ length: (LENGTH + 1) * 2 }, (_, i) => LINE[(i >> 1) % LENGTH] / HALF), 1)); speckleN.repeat.set(5, 2.4); group.add(roadMesh);
@@ -118,11 +103,11 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
   // Kerbs go where cars use them: inside each corner, and outside where the racing line runs wide.
   const used = [-1, 1].map((side) => LINE.map((o) => (o * side > HALF - 1.6 ? 1 : 0))), beside = (side: number, i: number, reach: number) => { for (let k = -reach; k <= reach; k++) if (used[side < 0 ? 0 : 1][(i + k + LENGTH) % LENGTH]) return true; return false; };
   const kerbed = (side: number, i: number) => beside(side, i, 7) && Math.abs(near[i % LENGTH]) > 0.0075, apronAt = (side: number, i: number) => beside(side, i, 20) && Math.abs(near[i % LENGTH]) > 0.004;
+  const outsideOf = (side: number, i: number) => quiet(i) && Math.sign(near[i]) === -side && Math.abs(near[i]) > 0.012;
   for (const side of [-1, 1]) {
     for (const [k, m] of [red, white].entries()) group.add(strip(side * (HALF - 0.05), side * (HALF + 1.15), 0.1, m, (i) => kerbed(side, i) && (i >> 1) % 2 === k));
     group.add(strip(side * (HALF - 0.1), side * (HALF + 2.6), 0.045, apron, (i) => apronAt(side, i)));
-    const outside = (i: number) => quiet(i) && Math.sign(near[i]) === -side && Math.abs(near[i]) > 0.012;
-    group.add(strip(side * (HALF + 2.6), side * (HALF + 10), 0.035, gravel, outside, 0, 7));
+    group.add(strip(side * (HALF + 2.6), side * (HALF + 10), 0.035, gravel, (i) => outsideOf(side, i), 0, 7));
   }
   // --- crash barriers on the outside of the corners and along the main straight
   const rail = live(new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, map: canvas(512, 64, (c) => { c.fillStyle = '#f0ece2'; c.fillRect(0, 0, 512, 64); c.fillStyle = '#e8401c'; c.fillRect(0, 0, 256, 64); c.fillStyle = 'rgba(0,0,0,.16)'; c.fillRect(0, 30, 512, 3); c.fillRect(0, 60, 512, 4); for (let x = 0; x < 512; x += 64) c.fillRect(x, 0, 2, 64); }) }));
@@ -155,11 +140,10 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
   flags.castShadow = true; group.add(flags, solid(poles, steel));
 
   // --- checkpoints
-  const card = std(0xe9e4d8, 0.9);
+  const sites = minis();
   SITES.forEach((s, i) => {
-    if (i === 1) return;
-    const m = solid(massing(i), card); m.position.set(s.x, s.y - 0.25, s.z); const eye = shoot({ s: STOP_AT[i], stop: i + 1, k: 1, out: false }, wide).eye; m.rotation.y = Math.atan2(eye.x - s.x, eye.z - s.z) + (s.view.dot(s.ahead) > 0 ? 0.45 : -0.45); m.scale.setScalar(0.84); group.add(m); dab(s.x, s.z, 23, 0.55);
-    const base = new THREE.Mesh(new RoundedBoxGeometry(28.5, 1.4, 25, 3, 0.3), concrete); base.position.copy(m.position).y -= 0.55; base.rotation.y = m.rotation.y; base.receiveShadow = base.castShadow = true; group.add(base);
+    const m = sites[i]?.group; if (!m) return;
+    m.position.set(s.x, s.y + 0.25, s.z); const eye = shoot({ s: STOP_AT[i], stop: i + 1, k: 1, out: false }, wide).eye; m.rotation.y = Math.atan2(eye.x - s.x, eye.z - s.z) + (s.view.dot(s.ahead) > 0 ? 0.12 : -0.12); m.scale.setScalar(0.84); group.add(m); dab(s.x, s.z, 23, 0.55);
   });
   // --- Pallow's billboard. Its size depends on the screen, so main.ts sets the scale.
   const frame = new THREE.Group(), b = SITES[1]; frame.position.set(b.x, b.y, b.z); frame.lookAt(b.x - b.view.x, b.y, b.z - b.view.z); group.add(frame);
@@ -178,7 +162,12 @@ export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: 
     const r = 0.8 + rnd() * 0.55, belt = Math.sin(x / 71 + z / 53) + Math.sin((x - 2 * z) / 97) * 0.7; spots.push({ x, y: height(x, z) - 0.15, z, r, kind: belt > 0.55 ? 3 : belt < -0.95 ? 2 : rnd() < 0.34 ? 1 : 0 });
     if (out < 330) dab(x, z, 4.2 * r, 0.5);
   }
+  // --- grass blades and trackside furniture
+  const lens: THREE.Vector3[] = []; for (let y = 0; y < way[way.length - 1].from; y += 24) lens.push(shoot(place(way, y), wide).eye);
+  const clear = (x: number, z: number, tall: number) => { const top = height(x, z) + tall + 1.2; return !lens.some((e) => e.y < top && Math.hypot(e.x - x, e.z - z) < 7) && !SITES.some((q) => Math.hypot(q.x - x, q.z - z) < 21); };
+  group.add(furniture(clear, quiet, (i) => near[i % LENGTH], STOP_AT, small));
+  zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], outsideOf); const turfBlades = blades(zoneTex.value, small ? 9000 : 26000); group.add(turfBlades);
   shadeTex.needsUpdate = true; group.add(forest(spots, treeCol, treeNor, sun, fog));
-  return { group, board, frame };
+  return { group, board, frame, sites, blades: turfBlades };
 }
-export { box, rod, solid, std };
+

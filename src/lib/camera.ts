@@ -11,7 +11,7 @@ export type Site = { x: number; z: number; y: number; view: Vector3; inward: Vec
 export const PALLOW = 2, PLACES = [0, ...STOP_AT, LENGTH], BOARD = { h: 17, y: 17 / 2 + 3.2 };
 export const SITES: Site[] = STOP_AT.map((s, i) => {
   const p = at(s), right = i === 6 || curve(s) < 0 ? -1 : 1, deep = i === 6 ? 38 : 28; // -1: a left-hander
-  const inward = new Vector3(-p.dz * right, 0, p.dx * right), ahead = new Vector3(p.dx, 0, p.dz), x = p.x + inward.x * deep, z = p.z + inward.z * deep;
+  const inward = new Vector3(-p.dz * right, 0, p.dx * right), ahead = new Vector3(p.dx, 0, p.dz), back = i === 6 ? 9 : 0, x = p.x + inward.x * deep - ahead.x * back, z = p.z + inward.z * deep - ahead.z * back;
   return { x, z, y: height(x, z), view: ahead.clone().multiplyScalar(right), inward, ahead, cx: p.x, cz: p.z };
 });
 
@@ -35,10 +35,10 @@ export function rest(i: number, wide: boolean): Shot {
     return { eye: look.clone().addScaledVector(s.view, -BOARD.h / 2 / Math.tan((17 * Math.PI) / 180)), look, fov: 34, side: 0 };
   }
   const right = s.view.dot(s.ahead) > 0, far = wide ? 1 : 1.25;
-  const look = new Vector3(car.x, car.y + 2.4, car.z).addScaledVector(s.inward, wide ? 7 : 6).addScaledVector(s.ahead, -5);
-  const eye = new Vector3(car.x, 0, car.z).addScaledVector(s.ahead, 27 * far).addScaledVector(s.inward, -17 * far);
+  const look = new Vector3(car.x, car.y + 3.2, car.z).addScaledVector(s.inward, wide ? 13.5 : 13); // between the car and the miniature behind it
+  const eye = new Vector3(car.x, 0, car.z).addScaledVector(s.ahead, (wide ? 21 : 11) * far).addScaledVector(s.inward, (wide ? -22 : -27) * far);
   eye.y = Math.max(car.y, height(eye.x, eye.z)) + (wide ? 8.5 : 12);
-  return { eye, look, fov: wide ? 36 : 48, side: right ? -1 : 1 };
+  return { eye, look, fov: wide ? 40 : 50, side: right ? -1 : 1 };
 }
 
 export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Shot {

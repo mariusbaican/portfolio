@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { height, line, lineCurve } from '../lib/track';
 import { live } from './look';
 
-const PAINT = { base: 0xf3efe4, flash: 0xe5330f, dark: 0x101216, helmet: 0xffc21a };
+const PAINT = { base: 0xf3efe4, flash: 0xd21f04, dark: 0x101216, helmet: 0xffc21a };
 
 const letters = () => {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d')!;
@@ -47,6 +47,11 @@ export class Car {
       helmet: live(new THREE.MeshPhysicalMaterial({ color: livery.helmet, roughness: 0.25, clearcoat: 1 })), visor: live(new THREE.MeshPhysicalMaterial({ color: 0x0b0d14, roughness: 0.05, metalness: 0.6, clearcoat: 1, side: THREE.DoubleSide })), suit: live(new THREE.MeshStandardMaterial({ color: livery.dark, roughness: 0.9 })),
       light: live(new THREE.MeshStandardMaterial({ color: 0x400500, emissive: 0xff1800, emissiveIntensity: 0.4 })),
     };
+    m.traverse((o) => { // the file stores packed coordinates; the paint is drawn in metres
+      if (!(o instanceof THREE.Mesh)) return; const g = o.geometry = o.geometry.clone();
+      for (const n of ['position', 'normal']) { const a = g.attributes[n], f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); g.setAttribute(n, new THREE.BufferAttribute(f, 3)); }
+      if (o.children.length) return; o.updateMatrix(); g.applyMatrix4(o.matrix); o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1);
+    });
     this.lamp = M.light;
     m.traverse((o) => { if (o instanceof THREE.Mesh) { o.material = M[(o.material as THREE.Material).name] ?? M.carbon; o.castShadow = true; o.receiveShadow = true; } });
     this.body = m.getObjectByName('body')!;
@@ -78,17 +83,17 @@ export class Car {
 
 /** Tyre smoke: soft puffs that grow, drift and fade. */
 export class Smoke {
-  points: THREE.Points; private n = 160; private i = 0; private life = new Float32Array(this.n); private vel = new Float32Array(this.n * 3); private pos = new Float32Array(this.n * 3);
+  points: THREE.Points; private n = 320; private i = 0; private life = new Float32Array(this.n); private vel = new Float32Array(this.n * 3); private pos = new Float32Array(this.n * 3);
   constructor() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('life', new THREE.BufferAttribute(this.life, 1));
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { px: { value: 900 } },
-      vertexShader: 'attribute float life; varying float l; uniform float px; void main() { l = life; vec4 p = modelViewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * p; gl_PointSize = l > 0. ? px * ( .5 + ( 1. - l ) * 2.6 ) / -p.z : 0.; }',
-      fragmentShader: 'varying float l; void main() { float d = length( gl_PointCoord - .5 ) * 2.; gl_FragColor = vec4( .92, .90, .86, smoothstep( 1., .1, d ) * l * l * .34 ); }' }));
+      vertexShader: 'attribute float life; varying float l; uniform float px; void main() { l = life; vec4 p = modelViewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * p; gl_PointSize = l > 0. ? px * ( .8 + ( 1. - l ) * 3.6 ) / -p.z : 0.; }',
+      fragmentShader: 'varying float l; void main() { float d = length( gl_PointCoord - .5 ) * 2.; gl_FragColor = vec4( .92, .90, .86, exp( -d * d * 4.5 ) * ( 1. - smoothstep( .8, 1., d ) ) * l * l * .2 * smoothstep( 1., .9, l ) ); }' }));
     this.points.frustumCulled = false;
   }
-  puff(at: THREE.Vector3, push: THREE.Vector3) {
+  puff(at: THREE.Vector3) {
     const i = (this.i = (this.i + 1) % this.n); this.life[i] = 1;
-    this.pos.set([at.x + (Math.random() - 0.5) * 0.4, at.y + 0.15, at.z + (Math.random() - 0.5) * 0.4], i * 3); this.vel.set([push.x + (Math.random() - 0.5) * 1.4, 0.9 + Math.random(), push.z + (Math.random() - 0.5) * 1.4], i * 3);
+    this.pos.set([at.x + (Math.random() - 0.5) * 0.4, at.y + 0.15, at.z + (Math.random() - 0.5) * 0.4], i * 3); this.vel.set([(Math.random() - 0.5) * 1.4, 0.9 + Math.random(), (Math.random() - 0.5) * 1.4], i * 3);
   }
   update(dt: number) {
     for (let i = 0; i < this.n; i++) if (this.life[i] > 0) { this.life[i] = Math.max(0, this.life[i] - dt * 0.75); for (let k = 0; k < 3; k++) this.pos[i * 3 + k] += this.vel[i * 3 + k] * dt; }
