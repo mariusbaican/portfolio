@@ -6,21 +6,21 @@ import display from '@fontsource-variable/anybody/files/anybody-latin-standard-n
 import { GATES, LENGTH, POINTS } from '../lib/track';
 
 const checkpoints = [
-  { id: 'brick-web', sector: 'projects', label: 'Projects', title: 'brick-web', lead: 'A robotics team runs on this.',
-    text: 'The web platform for BrickBot, the robotics team I mentor: public site, links page, CMS, parts inventory and accounts. Members use one login for everything, and the database enforces what each of them is allowed to do. The site also takes card donations.',
+  { id: 'brick-web', sector: 'projects', label: 'Projects', title: 'brick-web', play: 'Open the doors', lead: 'The web platform for BrickBot, the robotics team I mentor.',
+    text: 'It covers the public site, links page, CMS, parts inventory and accounts. Members use one login for everything, and the database enforces what each of them is allowed to do. The site also takes card donations.',
     stack: 'TypeScript, Astro, React, Tailwind CSS, Supabase, Cloudflare, Stripe', links: [['See it live', 'https://dev.brickbot.ro/en/'], ['Code', 'https://github.com/BrickBot15996/brick-web']] },
   { id: 'pallow', sector: 'projects', title: 'Pallow' },
-  { id: 'brickdocs', sector: 'projects', label: 'Projects', title: 'BrickDocs', lead: 'How a competition robot works, taught by doing.',
-    text: 'Interactive lessons for newcomers, so you get to turn the gears and take the robot apart yourself. I’m rebuilding it now.',
+  { id: 'brickdocs', sector: 'projects', label: 'Projects', title: 'BrickDocs', play: 'Spin the gears', lead: 'Interactive lessons on how a competition robot works.',
+    text: 'They’re for newcomers to the team, who get to turn the gears and take the robot apart themselves. I’m rebuilding it now.',
     stack: 'TypeScript, Astro, MDX', links: [['See it in progress', 'https://dev.docs.brickbot.ro'], ['Code', 'https://github.com/BrickBot15996/brickbot-docs/tree/remake']] },
-  { id: 'quickstart', sector: 'projects', label: 'Projects', title: 'Quickstart', lead: 'The framework our robots start from.',
+  { id: 'quickstart', sector: 'projects', label: 'Projects', title: 'Quickstart', play: 'Run the pit stop', lead: 'The framework our robots start from.',
     text: 'You describe the robot as subsystems and what it does as commands, which can run in sequence, in parallel or on a condition. Motor control, motion profiles and localization are built in. You can also record a driver’s run and replay it as an autonomous one.',
     stack: 'Kotlin, Java', links: [['Code', 'https://github.com/BrickBot15996/new_quickstart']] },
-  { id: 'euronews', sector: 'experience', label: 'Experience', title: 'Euronews Romania', lead: 'Web Development Intern, June to September 2026',
+  { id: 'euronews', sector: 'experience', label: 'Experience', title: 'Euronews Romania', play: 'Go live', lead: 'Web Development Intern, June to September 2026',
     text: 'I built accessible interfaces in React and Next.js and connected them to backend cloud services for data, authentication and error handling.', links: [] },
-  { id: 'brickbot', sector: 'experience', label: 'Experience', title: 'BrickBot', lead: 'Robotics Team Mentor, 2023 to present',
+  { id: 'brickbot', sector: 'experience', label: 'Experience', title: 'BrickBot', play: 'Replay the climb', lead: 'Robotics Team Mentor, 2023 to present',
     text: 'I coached the team to its first World Championship qualification and a global top-10 finish out of 8,000+ teams. I also guide students through engineering, CAD and software architecture.', links: [] },
-  { id: 'politehnica', sector: 'education', label: 'Education', title: 'POLITEHNICA Bucharest', lead: 'Computer Science and Engineering', text: '', links: [] },
+  { id: 'politehnica', sector: 'education', label: 'Education', title: 'POLITEHNICA Bucharest', play: 'Turn on the lights', lead: 'Computer Science and Engineering student', text: '', links: [] },
 ];
 const path = (from: number, to: number) => 'M' + Array.from({ length: Math.floor((to - from) / 6) + 1 }, (_, i) => POINTS[Math.min(from + i * 6, to) % LENGTH]).map((p) => `${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join('L');
 const cuts = [0, GATES[1], GATES[2], LENGTH];
@@ -38,7 +38,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <meta property="og:title" content="Marius Baican, full-stack developer" />
     <meta property="og:description" content={about} />
     <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#1d2a17" />
+    <meta name="theme-color" content="#26331d" />
     <link rel="preload" href={display} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/models/car.glb" as="fetch" crossorigin />
     <script is:inline>document.documentElement.classList.add('three'); if (location.hash) document.documentElement.classList.add('deep');</script>
@@ -60,7 +60,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <main>
       <section class="stop first" id="start" data-stop>
         <div class="hold"><div class="words">
-          <h1 tabindex="-1">Marius<br />Baican</h1>
+          <h1 tabindex="-1" translate="no">Marius<br />Baican</h1>
           <p class="lead">I build web platforms, from the database to the interface.</p>
           <p>Open to internships, Bucharest or remote.</p>
           <p class="cue"><span class="go">Scroll to drive</span><button class="rev" type="button">Rev the engine</button></p>
@@ -86,17 +86,17 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
         <section class:list={["stop", { flip: c.id === "euronews", opens: ["brick-web", "euronews", "politehnica"].includes(c.id) }]} id={c.id} data-stop data-sector={c.sector}>
           <div class="hold"><div class="words">
             <p class="sector">{c.label}</p>
-            <h2 tabindex="-1" class:list={{ long: c.title.length > 16 }}>{c.title}</h2>
+            <h2 tabindex="-1" translate="no" class:list={{ long: c.title.length > 16 }}>{c.title}</h2>
             <p class="lead">{c.lead}</p>
             {c.text && <p>{c.text}</p>}
             {c.stack && <p class="stack">{c.stack}</p>}
-            {c.links!.length > 0 && <p class="links">{c.links!.map(([t, u]) => <a href={u}>{t}</a>)}</p>}
+            <p class="links">{c.links!.map(([t, u]) => <a href={u}>{t}</a>)}<button class="play" type="button">{c.play}</button></p>
           </div></div>
         </section>
       ))}
       <section class="stop last" id="contact" data-stop data-sector="contact">
         <div class="hold"><div class="words">
-          <h2 tabindex="-1">Let’s talk</h2>
+          <h2 tabindex="-1">Get in touch</h2>
           <p class="lead"><a href="mailto:marius.baican18@gmail.com">marius.baican18@gmail.com</a></p>
           <p class="links"><a href="https://linkedin.com/in/mariusbaican">LinkedIn</a><a href="https://github.com/mariusbaican">GitHub</a><a href="/resume.pdf" target="_blank" rel="noopener">Resume</a></p>
         </div></div>

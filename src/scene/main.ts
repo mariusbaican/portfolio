@@ -90,6 +90,7 @@ async function run() {
   document.addEventListener('pointerdown', (e) => { if (over(e)?.turn) pull = e.clientX; }); addEventListener('pointerup', () => { pull = null; }); addEventListener('pointercancel', () => { pull = null; });
   document.addEventListener('pointermove', (e) => { aimed = !!mini() && e.pointerType === 'mouse'; if (aimed) { hit(e); ray.ray.at(45, aim); } if (pull !== null) { mini()?.turn?.(e.clientX - pull); pull = e.clientX; } }, { passive: true });
   document.addEventListener('click', (e) => { if (!hit(e)) over(e)?.play(); });
+  sections.forEach((el, i) => el.querySelector('.play')?.addEventListener('click', () => world.sites[i - 1]?.play()));
   $('.rev').addEventListener('click', rev);
 
   // --- the little map
