@@ -106,3 +106,8 @@ test('the ground, drawn in coarse squares, never covers the road or its kerbs', 
 test('the quick distance to the road agrees with measuring every point', () => {
   for (let k = 0; k < 4000; k++) { const x = Math.sin(k * 12.9898) * 700, z = Math.sin(k * 78.233) * 700; let d = 1e9; for (let i = 0; i < LENGTH; i += 3) d = Math.min(d, Math.hypot(POINTS[i].x - x, POINTS[i].z - z)); assert.ok(Math.abs(d - distance(x, z)) < 1e-6, `${x}, ${z}`); }
 });
+
+test('the film shows the nearest frame there is', async () => {
+  const { nearest } = await import('../src/lib/film.ts'), list = [0, 8, 16, 24];
+  for (const [n, i] of [[-5, 0], [0, 0], [4, 0], [4.1, 1], [8, 1], [19.9, 2], [21, 3], [99, 3]]) assert.equal(nearest(list, n), i, `frame ${n}`);
+});
