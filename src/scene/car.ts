@@ -71,8 +71,8 @@ export class Car {
     this.roll += (THREE.MathUtils.clamp(k * v * v * 0.0011, -0.035, 0.035) - this.roll) * ease;
     this.pitch += (THREE.MathUtils.clamp(a * 0.0007, -0.028, 0.02) - this.pitch) * ease;
     this.lamp.emissiveIntensity = a < -8 ? 6 : 0.5;
-    const yaw = -Math.atan2(p.dz, p.dx), y = height(x, z) + 0.075, ahead = height(x + p.dx * 1.7, z + p.dz * 1.7), behind = height(x - p.dx * 1.7, z - p.dz * 1.7);
-    this.root.position.set(x, y, z); this.root.rotation.set(0, yaw, Math.atan2(ahead - behind, 3.4), 'YXZ');
+    const yaw = -Math.atan2(p.dz, p.dx), y = height(x, z) + 0.075, ahead = height(x + p.dx * 1.7, z + p.dz * 1.7), behind = height(x - p.dx * 1.7, z - p.dz * 1.7), left = height(x + p.dz * 0.82, z - p.dx * 0.82), right = height(x - p.dz * 0.82, z + p.dx * 0.82);
+    this.root.position.set(x, y, z); this.root.rotation.set(Math.atan2(left - right, 1.64), yaw, Math.atan2(ahead - behind, 3.4), 'YXZ'); // all four tyres on the road
     this.shake *= Math.exp(-dt * 3);
     const buzz = 0.0016 + Math.min(Math.abs(v) / 74, 1) * 0.005 + this.shake * 0.012;
     this.body.rotation.set(this.roll + Math.sin(time * 61) * buzz * 0.35, 0, this.pitch + Math.sin(time * 47) * buzz * 0.25); this.body.position.y = Math.sin(time * 53) * buzz;
