@@ -106,3 +106,8 @@ test('the ground, drawn in coarse squares, never covers the road or its kerbs', 
 test('the quick distance to the road agrees with measuring every point', () => {
   for (let k = 0; k < 4000; k++) { const x = Math.sin(k * 12.9898) * 700, z = Math.sin(k * 78.233) * 700; let d = 1e9; for (let i = 0; i < LENGTH; i += 3) d = Math.min(d, Math.hypot(POINTS[i].x - x, POINTS[i].z - z)); assert.ok(Math.abs(d - distance(x, z)) < 1e-6, `${x}, ${z}`); }
 });
+
+test('the car never jumps from one metre to the next', async () => {
+  const { line, LENGTH } = await import('../src/lib/track.ts');
+  for (let s = 0; s < LENGTH; s++) { const a = line(s - 1e-6), b = line(s + 1e-6), d = Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d < .001, `${d.toFixed(3)} m at ${s}`); }
+});

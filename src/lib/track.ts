@@ -63,8 +63,8 @@ export const height = (x: number, z: number) => {
 
 export function at(s: number) {
   s = wrap(s);
-  const i = Math.floor(s), t = s - i, a = pts[i], b = pts[(i + 1) % LENGTH], c = pts[(i + LENGTH - 2) % LENGTH], d = pts[(i + 3) % LENGTH];
-  const dir = unit(sub(d, c));
+  const i = Math.floor(s), t = s - i, a = pts[i], b = pts[(i + 1) % LENGTH], way = (k: number) => unit(sub(pts[(k + 3) % LENGTH], pts[(k + LENGTH - 2) % LENGTH]));
+  const u = way(i), v = way(i + 1), dir = unit({ x: u.x + (v.x - u.x) * t, z: u.z + (v.z - u.z) * t }); // turning evenly: a step here throws the car sideways
   return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: dir.x, dz: dir.z };
 }
 

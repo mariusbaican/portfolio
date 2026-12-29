@@ -14,3 +14,5 @@ dist/
 
 # Has a phone number in it, and this repository is public
 public/resume.pdf
+film/
+public/film/
