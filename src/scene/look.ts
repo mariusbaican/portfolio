@@ -32,16 +32,16 @@ float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); return texture2D( uNoi
 float cloud( vec2 p ) { p = p / 95. + uTime * vec2( .045, .02 ); float n = vn( p ) * .62 + vn( p * 2.3 + 7. ) * .27 + vn( p * 5.1 ) * .11; return 1. - .62 * smoothstep( .52, .74, n ); }
 `;
 
-type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colour?: string; rough?: string; uniforms?: Record<string, THREE.IUniform> };
+type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colour?: string; rough?: string; light?: string; uniforms?: Record<string, THREE.IUniform> };
 
 /** Adds the clouds, and any extra lines, to one of three's materials. */
 export function live<T extends THREE.MeshStandardMaterial>(mat: T, x: Extra = {}): T {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: shared.time, uCheer: shared.cheer, uNoise: shared.noise }, x.uniforms);
-    s.fragmentShader = CLOUD + (x.fragmentHead ?? '') + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${x.rough ?? ''}`);
+    s.fragmentShader = CLOUD + (x.fragmentHead ?? '') + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${x.rough ?? ''}`).replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${x.light ?? ''}`);
     s.vertexShader = `uniform float uTime; uniform float uCheer;\n${x.vertexHead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${x.vertex ?? ''}`);
   };
-  mat.customProgramCacheKey = () => JSON.stringify([x.vertexHead, x.vertex, x.fragmentHead, x.colour, x.rough]);
+  mat.customProgramCacheKey = () => JSON.stringify([x.vertexHead, x.vertex, x.fragmentHead, x.colour, x.rough, x.light]);
   return mat;
 }
 

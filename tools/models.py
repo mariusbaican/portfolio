@@ -65,18 +65,29 @@ def tube(name, pts, r, mat, sides=8, squash=1.0, smooth_path=0, parent=None):
 
 
 def foil(name, stations, mat, parent=None, thick=.11):
-    """stations across the span: (y, x of the leading edge, z, chord, angle in degrees)."""
-    prof = [(0, 0), (.06, .5), (.25, 1), (.55, .8), (1, .06), (1, -.06), (.55, -.1), (.25, -.35), (.06, -.35)]
+    """stations across the span: (y, x of the leading edge, z, chord, angle in degrees), joined by smooth curves."""
+    m = 14; xs = [(1 - math.cos(math.pi * k / m)) / 2 for k in range(m + 1)]  # points crowd towards the front and back edges
+    half = lambda x: 1.1 * (2.969 * math.sqrt(x) - 1.26 * x - 3.516 * x ** 2 + 2.843 * x ** 3 - 1.015 * x ** 4) / 1.0
+    camber = lambda x: .5 * (1 - (2 * x - 1) ** 2)
+    prof = [(x, camber(x) + half(x) * .55 + .03) for x in reversed(xs)] + [(x, camber(x) - half(x) * .55 - .03) for x in xs[1:]]
+    st = []
+    for i in range(len(stations) - 1):
+        p = [stations[max(0, min(len(stations) - 1, i + k))] for k in (-1, 0, 1, 2)]
+        for q in range(5):
+            t = q / 5; st.append(tuple(.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3) for p0, p1, p2, p3 in zip(*p)))
+    st.append(tuple(stations[-1]))
     v, f = [], []; n = len(prof)
-    for y, x, z, c, a in stations:
+    for y, x, z, c, a in st:
         a = math.radians(a)
         for px, pz in prof:
             dx, dz = -px * c, -pz * c * thick
             v.append((x + dx * math.cos(a) + dz * math.sin(a) * -1, y, z - dx * math.sin(a) + dz * math.cos(a)))
-    for i in range(len(stations) - 1):
+    for i in range(len(st) - 1):
         for k in range(n): f.append((i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k))
-    f += [tuple(range(n)), tuple((len(stations) - 1) * n + k for k in range(n))]
-    return add(name, v, f, mat, bevel=0, parent=parent)
+    f += [tuple(range(n)), tuple((len(st) - 1) * n + k for k in range(n))]
+    o = add(name, v, f, mat, parent=parent)
+    e = o.modifiers.new('e', 'EDGE_SPLIT'); e.split_angle = math.radians(40)  # a crisp back edge: shading must not bend round it
+    return o
 
 
 def plate(name, outline, y, t, mat, parent=None):
@@ -139,10 +150,10 @@ def car():
     for y in (-.5, -.25, 0, .25, .5): plate('strake', [(-1.6, .05), (-1.6, .09), (-2.18, .27), (-2.18, .09)], y, .008, 'carbon', **P)
     # --- front wing: four elements that droop to the middle and rise at the tips
     for k in range(4):
-        x, z, c, a = 2.92 - k * .115, .085 + k * .043, .16 - k * .008, 5 + k * 8
+        x, z, c, a = 2.92 - k * .115, .085 + k * .046, .132 - k * .006, 5 + k * 8
         st = []
-        for y in (-.96, -.8, -.5, -.2, 0, .2, .5, .8, .96):
-            t = abs(y); st.append((y, x - .20 * t ** 1.5, z + .03 * t + (.025 if t < .15 else 0), c * (1 - .15 * t), a * (1 if t > .15 else .5)))
+        for y in (-.96, -.8, -.6, -.4, -.2, 0, .2, .4, .6, .8, .96):
+            t = abs(y); mid = math.exp(-(t / .24) ** 2); st.append((y, x - .20 * t ** 1.5, z + .03 * t + .02 * mid, c * (1 - .15 * t), a * (1 - .4 * mid)))
         foil(f'fw{k}', st, 'paint' if k in (2, 3) else 'carbon', **P)
     for s in (-1, 1):
         plate('fwend', [(2.78, .05), (2.70, .27), (2.34, .30), (2.26, .24), (2.28, .05)], s * .965, .012, 'accent', **P)
@@ -177,13 +188,16 @@ def car():
             ax = 1.72 if front else -1.78; w = .29 if front else .375; R = .345; y = s * (.985 - w / 2) if front else s * (.975 - w / 2)
             W = empty('wheel_' + ('F' if front else 'R') + ('L' if s > 0 else 'R'), (ax, y, R)); q = dict(parent=W); h = w / 2
             lathe('tyre', [(.235, -h + .02), (.262, -h), (.31, -h + .006), (.334, -h + .028), (R, -h + .065), (R, 0), (R, h - .065), (.334, h - .028), (.31, h - .006), (.262, h), (.235, h - .02)], 'rubber', **q)
-            lathe('band', [(.270, s * (h + .0012)), (.300, s * (h - .003))], 'band', **q)
+            lathe('band', [(.266, s * (h + .0012)), (.277, s * (h + .0008))], 'band', **q)
             lathe('rim', [(.238, s * (h - .015)), (.228, s * (h - .03)), (.215, s * (h - .05)), (.05, s * (h - .032)), (.042, s * (h - .012)), (.0, s * (h - .008))], 'cover', **q)
             lathe('barrel', [(.236, -s * (h - .02)), (.22, -s * (h - .05)), (.0, -s * (h - .08))], 'dark', **q)
             lathe('nut', [(.03, s * (h - .02)), (.03, s * (h + .004)), (.0, s * (h + .006))], 'accent', seg=6, **q)
-            for k in range(10):
-                a = 2 * math.pi * k / 10; c, z = math.cos(a), math.sin(a)
-                tube('spoke', [(c * .05, s * (h - .026), z * .05), (c * .222, s * (h - .042), z * .222)], .009, 'metal', sides=6, **q)
+            for k in range(10):  # tapered blades, deeper at the hub
+                a = 2 * math.pi * k / 10; c, z = math.cos(a), math.sin(a); v = []
+                for r, wd, out, deep in ((.036, .017, .012, .05), (.13, .0125, .024, .046), (.226, .021, .036, .055)):
+                    v += [(c * r - z * e * wd, s * (h - o), z * r + c * e * wd) for o in (out, deep) for e in (-1, 1)]
+                add('spoke', v, [(0, 1, 3, 2), (8, 10, 11, 9)] + [(i + p, i + q, i + 4 + q, i + 4 + p) for i in (0, 4) for p, q in ((0, 1), (1, 3), (3, 2), (2, 0))], 'metal', smooth=False, bevel=.004, **q)
+            lathe('lip', [(.240, s * (h - .012)), (.234, s * (h - .004)), (.226, s * (h - .010)), (.222, s * (h - .03))], 'metal', **q)
             inner = y - s * (h - .06); bx = .20 if front else .14
             for dz, dx in ((.13, .22), (.13, -.20), (-.11, .24), (-.11, -.22)):
                 tube('arm', [(ax + dx, s * bx, .36 + dz * .8), (ax, inner, R + dz)], .015, 'carbon', sides=6, squash=.6, **P)
@@ -208,9 +222,28 @@ def export(name):
         if len(objs) > 1: bpy.ops.object.join()
         objs[0].name = mat
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    shade()
     path = os.path.join(OUT, name)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_texcoords=False, export_vertex_color='ACTIVE', export_materials='EXPORT')
     print('WROTE', name, os.path.getsize(path) // 1024, 'KB', sum(len(o.data.polygons) for o in scene.objects if o.type == 'MESH'), 'faces')
+
+
+def shade():
+    """How much sky each point can see, baked into the vertex colours. The wheels turn, so they are baked by themselves."""
+    scene.render.engine = 'CYCLES'; scene.cycles.samples = 64; scene.world = bpy.data.worlds.new('w'); scene.world.light_settings.distance = .7
+    bpy.ops.mesh.primitive_plane_add(size=20); ground = bpy.context.object
+    meshes = [o for o in scene.objects if o.type == 'MESH' and o.parent]
+    for part in {o.parent.name for o in meshes}:
+        # the black openings poke through the bodywork and would smudge the shading round them, so they take no part
+        for o in meshes: o.hide_render = o.parent.name != part or o.data.materials[0].name == 'dark'
+        ground.hide_render = part != 'body'
+        for o in meshes:
+            if o.parent.name != part: continue
+            o.data.color_attributes.active_color = o.data.color_attributes.new('ao', 'BYTE_COLOR', 'POINT')
+            if o.hide_render: o.data.attributes['ao'].data.foreach_set('color', [1.0] * 4 * len(o.data.vertices)); continue
+            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+            bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    bpy.data.objects.remove(ground)
 
 
 def _apply(o, m):

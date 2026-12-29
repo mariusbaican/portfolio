@@ -9,6 +9,9 @@ const letters = () => {
   x.fillStyle = '#fff'; x.font = 'italic 900 190px "Anybody Variable", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('MB', 256, 138);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 };
+/** Dims the light from the sky, never the sun, where the shading baked by tools/models.py says little of it gets in. */
+const shaded = <T extends THREE.MeshStandardMaterial>(mat: T, x: Parameters<typeof live>[1] = {}) => live(mat, { ...x, vertexHead: `attribute float ao; varying float vAo; ${x.vertexHead ?? ''}`, vertex: `vAo = ao; ${x.vertex ?? ''}`, fragmentHead: `varying float vAo; ${x.fragmentHead ?? ''}`,
+  light: 'reflectedLight.indirectDiffuse *= vAo; reflectedLight.indirectSpecular *= vAo;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect *= vAo;\n#endif' });
 let mark: THREE.Texture;
 const weave = (() => { const d = new Uint8Array(16 * 4); for (let i = 0; i < 16; i++) { const v = ((i % 4) + (i >> 2)) % 4 < 2 ? 255 : 120; d.set([v, v, v, 255], i * 4); } return d; })();
 
@@ -24,7 +27,7 @@ export class Car {
     const livery = PAINT;
     mark ??= letters();
     const carbonMap = new THREE.DataTexture(weave, 4, 4); carbonMap.wrapS = carbonMap.wrapT = THREE.RepeatWrapping; carbonMap.needsUpdate = true;
-    const paint = live(new THREE.MeshPhysicalMaterial({ roughness: 0.38, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.1 }), {
+    const paint = shaded(new THREE.MeshPhysicalMaterial({ roughness: 0.38, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.1 }), {
       uniforms: { uBase: { value: new THREE.Color(livery.base) }, uFlash: { value: new THREE.Color(livery.flash) }, uDark: { value: new THREE.Color(livery.dark) }, uMark: { value: mark } },
       vertexHead: 'varying vec3 vO; varying vec3 vNo;', vertex: 'vO = position; vNo = normal;',
       fragmentHead: 'varying vec3 vO; varying vec3 vNo; uniform vec3 uBase, uFlash, uDark; uniform sampler2D uMark; float edge( float d ) { return clamp( .5 - d / max( fwidth( d ), 1e-5 ), 0., 1. ); }',
@@ -39,16 +42,16 @@ export class Car {
         diffuseColor.rgb = c; }`,
     });
     const M: Record<string, THREE.MeshStandardMaterial> = {
-      paint, accent: live(new THREE.MeshPhysicalMaterial({ color: livery.flash, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05 })),
-      carbon: live(new THREE.MeshPhysicalMaterial({ color: 0x111215, roughness: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.15 }), { uniforms: { uWeave: { value: carbonMap } }, vertexHead: 'varying vec3 vO;', vertex: 'vO = position;', fragmentHead: 'varying vec3 vO; uniform sampler2D uWeave;', colour: 'diffuseColor.rgb *= .55 + .7 * texture2D( uWeave, vec2( vO.x + vO.y, vO.z + vO.y ) * 9. ).r;' }),
-      rubber: live(new THREE.MeshStandardMaterial({ color: 0x17171a, roughness: 0.78 })), band: live(new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.6, side: THREE.DoubleSide })),
-      cover: live(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide })), metal: live(new THREE.MeshStandardMaterial({ color: 0x8d9199, roughness: 0.3, metalness: 0.9 })),
-      halo: live(new THREE.MeshPhysicalMaterial({ color: 0x15171b, roughness: 0.3, clearcoat: 1 })), pad: live(new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: 0.9 })), dark: live(new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.9, side: THREE.DoubleSide })),
-      helmet: live(new THREE.MeshPhysicalMaterial({ color: livery.helmet, roughness: 0.25, clearcoat: 1 })), visor: live(new THREE.MeshPhysicalMaterial({ color: 0x0b0d14, roughness: 0.05, metalness: 0.6, clearcoat: 1, side: THREE.DoubleSide })), suit: live(new THREE.MeshStandardMaterial({ color: livery.dark, roughness: 0.9 })),
-      light: live(new THREE.MeshStandardMaterial({ color: 0x400500, emissive: 0xff1800, emissiveIntensity: 0.4 })),
+      paint, accent: shaded(new THREE.MeshPhysicalMaterial({ color: livery.flash, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05 })),
+      carbon: shaded(new THREE.MeshPhysicalMaterial({ color: 0x111215, roughness: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.15 }), { uniforms: { uWeave: { value: carbonMap } }, vertexHead: 'varying vec3 vO;', vertex: 'vO = position;', fragmentHead: 'varying vec3 vO; uniform sampler2D uWeave;', colour: 'diffuseColor.rgb *= .55 + .7 * texture2D( uWeave, vec2( vO.x + vO.y, vO.z + vO.y ) * 9. ).r;' }),
+      rubber: shaded(new THREE.MeshStandardMaterial({ color: 0x17171a, roughness: 0.78 })), band: shaded(new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.6, side: THREE.DoubleSide })),
+      cover: shaded(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide })), metal: shaded(new THREE.MeshStandardMaterial({ color: 0x8d9199, roughness: 0.3, metalness: 0.9 })),
+      halo: shaded(new THREE.MeshPhysicalMaterial({ color: 0x15171b, roughness: 0.3, clearcoat: 1 })), pad: shaded(new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: 0.9 })), dark: shaded(new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.9, side: THREE.DoubleSide })),
+      helmet: shaded(new THREE.MeshPhysicalMaterial({ color: livery.helmet, roughness: 0.25, clearcoat: 1 })), visor: shaded(new THREE.MeshPhysicalMaterial({ color: 0x0b0d14, roughness: 0.05, metalness: 0.6, clearcoat: 1, side: THREE.DoubleSide })), suit: shaded(new THREE.MeshStandardMaterial({ color: livery.dark, roughness: 0.9 })),
+      light: shaded(new THREE.MeshStandardMaterial({ color: 0x400500, emissive: 0xff1800, emissiveIntensity: 0.4 })),
     };
     m.traverse((o) => { // the file stores packed coordinates; the paint is drawn in metres
-      if (!(o instanceof THREE.Mesh)) return; const g = o.geometry = o.geometry.clone();
+      if (!(o instanceof THREE.Mesh)) return; const g = o.geometry = o.geometry.clone(); g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color');
       for (const n of ['position', 'normal']) { const a = g.attributes[n], f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); g.setAttribute(n, new THREE.BufferAttribute(f, 3)); }
       if (o.children.length) return; o.updateMatrix(); g.applyMatrix4(o.matrix); o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1);
     });
