@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 
 /** Values every material shares: the clock, and how windy it is. */
-export const shared = { time: { value: 0 }, cheer: { value: 0 }, noise: { value: null as THREE.Texture | null } };
+export const shared = { time: { value: 0 }, cheer: { value: 0 }, noise: { value: null as THREE.Texture | null }, night: { value: 0 }, lamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } };
+/** Where the floodlights hang. After dark, the six nearest what you look at light everything; each fades out before another takes its place. */
+export const floods: THREE.Vector3[] = [];
+export const nearestFloods = (to: THREE.Vector3) => { const near = floods.map((p) => ({ p, d: p.distanceTo(to) })).sort((a, b) => a.d - b.d); shared.lamps.value.forEach((v, i) => { const q = near[i]; if (q) v.set(q.p.x, q.p.y, q.p.z, THREE.MathUtils.clamp(((near[6]?.d ?? 1e3) - q.d) / 18, 0, 1)); }); };
 { // random values the shaders blend between: one lookup instead of four sums, and it is used many times per pixel
   let a = 7; const d = Uint8Array.from({ length: 256 * 256 }, () => { a = (Math.imul(a, 1664525) + 1013904223) | 0; return a >>> 24; }), t = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; shared.noise.value = t;
 }
@@ -26,19 +29,23 @@ THREE.ShaderChunk.lights_fragment_begin = `${lighting.slice(0, spot)}
 #endif
 ${lighting.slice(spot + CALL.length)}`;
 export const CLOUD = `#define CLOUDS
-uniform float uTime; uniform sampler2D uNoise;
+uniform float uTime; uniform float uNight; uniform sampler2D uNoise;
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); return texture2D( uNoise, ( i + f * f * ( 3. - 2. * f ) + .5 ) / 256. ).r; }
 float cloud( vec2 p ) { p = p / 95. + uTime * vec2( .045, .02 ); float n = vn( p ) * .62 + vn( p * 2.3 + 7. ) * .27 + vn( p * 5.1 ) * .11; return 1. - .62 * smoothstep( .52, .74, n ); }
 `;
+
+const FLOODS = `if ( uNight > .01 ) { vec3 fp = cameraPosition - vViewPosition * mat3( viewMatrix ), fn = inverseTransformDirection( normal, viewMatrix ), fv = normalize( cameraPosition - fp ), fe = vec3( 0. ); float fs = 0.;
+  for ( int i = 0; i < 6; i ++ ) { vec3 l = uLamps[ i ].xyz - fp; float d = dot( l, l ), w = uLamps[ i ].w * 1500. / ( d + 160. ); l *= inversesqrt( d ); fe += w * max( dot( fn, l ), 0. ); fs += w * pow( max( dot( fn, normalize( l + fv ) ), 0. ), 8. + 500. * pow( 1. - roughnessFactor, 2. ) ); }
+  reflectedLight.directDiffuse += diffuseColor.rgb * fe * vec3( 1., .93, .80 ) * .8 * uNight; reflectedLight.directSpecular += fs * vec3( 1., .95, .86 ) * pow( 1. - roughnessFactor, 2. ) * 1.2 * uNight; }`;
 
 type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colour?: string; rough?: string; bumps?: string; light?: string; uniforms?: Record<string, THREE.IUniform> };
 
 /** Adds the clouds, and any extra lines, to one of three's materials. */
 export function live<T extends THREE.MeshStandardMaterial>(mat: T, x: Extra = {}): T {
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: shared.time, uCheer: shared.cheer, uNoise: shared.noise }, x.uniforms);
-    s.fragmentShader = CLOUD + (x.fragmentHead ?? '') + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${x.rough ?? ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${x.bumps ?? ''}`).replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${x.light ?? ''}`);
+    Object.assign(s.uniforms, { uTime: shared.time, uCheer: shared.cheer, uNoise: shared.noise, uNight: shared.night, uLamps: shared.lamps }, x.uniforms);
+    s.fragmentShader = CLOUD + 'uniform vec4 uLamps[ 6 ];\n' + (x.fragmentHead ?? '') + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${x.rough ?? ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${x.bumps ?? ''}`).replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${x.light ?? ''}\n${FLOODS}`);
     s.vertexShader = `uniform float uTime; uniform float uCheer;\n${x.vertexHead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${x.vertex ?? ''}`);
   };
   mat.customProgramCacheKey = () => JSON.stringify([x.vertexHead, x.vertex, x.fragmentHead, x.colour, x.rough, x.bumps, x.light]);
@@ -73,24 +80,6 @@ export function photographSites(renderer: THREE.WebGLRenderer, groups: THREE.Obj
 
 export const seeded = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-/** Repeating noise as a pair of textures: brightness, and the bumps that go with it. */
-export function grain(size: number, octaves: [number, number][], seed: number, bump: number) {
-  const rnd = seeded(seed), h = new Float32Array(size * size);
-  for (const [cells, amount] of octaves) {
-    const g = Float32Array.from({ length: cells * cells }, rnd);
-    const lo = new Uint16Array(size), hi = new Uint16Array(size), mix = new Float32Array(size); for (let x = 0; x < size; x++) { const u = (x / size) * cells, f = u % 1; lo[x] = u; hi[x] = (lo[x] + 1) % cells; mix[x] = f * f * (3 - 2 * f); } // the same for rows and columns
-    for (let y = 0; y < size; y++) { const a = lo[y] * cells, b = hi[y] * cells, k = mix[y], row = y * size; for (let x = 0; x < size; x++) { const i = lo[x], j = hi[x], f = mix[x], top = g[a + i] + (g[a + j] - g[a + i]) * f; h[row + x] += amount * (top + (g[b + i] + (g[b + j] - g[b + i]) * f - top) * k); } }
-  }
-  const c = new Uint8Array(size * size * 4), n = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const p = y * size + x, dx = (h[y * size + ((x + 1) % size)] - h[p]) * bump, dy = (h[((y + 1) % size) * size + x] - h[p]) * bump, l = Math.sqrt(dx * dx + dy * dy + 1), q = p * 4;
-    c[q] = c[q + 1] = c[q + 2] = h[p] * 255; n[q] = 127.5 - (dx / l) * 127; n[q + 1] = 127.5 - (dy / l) * 127; n[q + 2] = 127.5 + 127 / l; c[q + 3] = n[q + 3] = 255;
-  }
-  return [c, n].map((d) => {
-    const t = new THREE.DataTexture(d, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t;
-  });
-}
-
 /** What shiny things reflect: a late-afternoon sky with a bright band and a few soft lights. */
 export function sky(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
   const scene = new THREE.Scene();
@@ -111,11 +100,11 @@ export function sky(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
 /** The sky you see: hazy at the edge of the world, deeper blue above, with slow streaks of cloud. */
 export function dome(haze: THREE.Color, sun: THREE.Vector3) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { haze: { value: haze }, sun: { value: sun }, uTime: shared.time, uNoise: shared.noise },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { haze: { value: haze }, sun: { value: sun }, uTime: shared.time, uNoise: shared.noise, uNight: shared.night },
     vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }',
     fragmentShader: CLOUD + `varying vec3 p; uniform vec3 haze, sun; void main() { vec3 d = normalize( p ); float y = max( d.y, 0. );
       float a = max( dot( d, sun ), 0. ); vec3 c = mix( haze, vec3( .10, .25, .52 ), smoothstep( -.01, .26, y ) ); c += vec3( 1., .55, .2 ) * ( pow( a, 6. ) * .35 + pow( a, 60. ) * .5 ) + vec3( 1., .8, .5 ) * smoothstep( .9994, .9998, a ) * 6.; vec2 q = d.xz / ( y + .16 ) * 1.4 + uTime * .006; float n = vn( q * vec2( 1., 2.4 ) ) * .55 + vn( q * 2.7 ) * .3 + vn( q * 6. ) * .15;
-      c = mix( c, vec3( 1.05, .86, .68 ), smoothstep( .5, .85, n ) * smoothstep( .03, .2, y ) * .7 ); gl_FragColor = vec4( c, 1. );
+      c = mix( c, vec3( 1.05, .86, .68 ), smoothstep( .5, .85, n ) * smoothstep( .03, .2, y ) * .7 ); vec3 dusk = mix( haze, vec3( .012, .022, .062 ), smoothstep( -.01, .34, y ) ) + vec3( .75, .22, .07 ) * pow( a, 5. ) * .5 * ( 1. - smoothstep( .0, .5, y ) ) + vec3( .10, .055, .06 ) * smoothstep( .5, .85, n ) * smoothstep( .03, .2, y ) * ( .3 + a ); c = mix( c, dusk, uNight ); gl_FragColor = vec4( c, 1. );
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

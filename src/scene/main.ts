@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GATES, LENGTH, height, line, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
 import { BOARD, PALLOW, PLACES, lens, shoot } from '../lib/camera';
-import { dome, photographSites, shared, sky, sunlight } from './look';
+import { dome, photographSites, shared, sky, sunlight, nearestFloods } from './look';
 import { buildWorld } from './world';
 import { Car, Smoke } from './car';
 import { Room } from './pallow';
@@ -34,18 +34,18 @@ async function run() {
   const unpacked = async (url: string) => createImageBitmap(await (await file(url)).blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   // The textures are handed out empty, so the world can be built while their pictures are still on the way.
   const arriving: Promise<unknown>[] = [], picture = (url: string, ...instead: number[]) => { const t = new THREE.Texture(); t.flipY = false; arriving.push(again(() => unpacked(url)).catch(() => new ImageData(new Uint8ClampedArray(instead), 1, 1)).then((i) => { t.image = i; t.needsUpdate = true; })); return t; }, font = (f: string) => document.fonts.load(f).catch(() => []);
-  const treeCol = picture('/models/trees.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), car = again(() => file('/models/car.glb').then((r) => r.arrayBuffer()).then((b) => load.parseAsync(b, ''))); car.catch(() => {}); // awaited below
+  const treeCol = picture('/models/trees.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), livery = picture('/models/livery.webp', 0, 0, 0, 255), car = again(() => file('/models/car.glb').then((r) => r.arrayBuffer()).then((b) => load.parseAsync(b, ''))); car.catch(() => {}); // awaited below
   const scan = (name: string, grey: number) => { const map = picture(`/surfaces/${name}.webp`, grey, grey, grey, 255), bumps = picture(`/surfaces/${name}-n.webp`, 128, 128, 255, 255); map.colorSpace = THREE.SRGBColorSpace; for (const t of [map, bumps]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; } return { map, bumps }; };
   const surface = { asphalt: scan('asphalt', 33), grass: scan('grass', 96), gravel: scan('gravel', 133) };
   const leaves = small ? null : picture('/models/foliage.webp', 128, 128, 128, 0), solid = small ? null : again(() => file('/models/near-trees.bin').then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())).catch(() => null); // without it, the flat trees stay
-  adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
+  livery.anisotropy = 8; adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
 
   const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.66, 0.34, 0.60).normalize();
   const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
   scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.5;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
   const world = buildWorld(surface, treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); arriving.push((async () => { const f = await solid; if (f && leaves) world.plant(f, leaves); })()); step(3); await new Promise((r) => setTimeout(r));
-  const model = (await car).scene; world.sites[3]?.guest?.(new Car(model.clone(true), { base: 0xf4d200, flash: 0x0d0e11, dark: 0x0d0e11, helmet: 0xe6e3da })); const me = new Car(model), smoke = new Smoke(); scene.add(me.root, smoke.points);
+  const model = (await car).scene; world.sites[3]?.guest?.(new Car(model.clone(true), livery, { base: 0xf4d200, flash: 0x0d0e11, dark: 0x0d0e11, helmet: 0xe6e3da, ink: 0x0d0e11, trim: 0x0d0e11 })); const me = new Car(model, livery), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 
   // --- how big things are on this screen
@@ -101,7 +101,7 @@ async function run() {
   const V3 = () => new THREE.Vector3(), eye = V3(), focus = V3(), tmp = V3();
   // --- things to play with
   const ray = new THREE.Raycaster(), hit = (e: PointerEvent | MouseEvent) => { ray.setFromCamera(new THREE.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2), camera); return ray.ray.distanceToPoint(me.root.position) < 2.4; };
-  const rev = () => { burn = 1.5; sound.wake(); me.shake = 1; shared.cheer.value = 1; };
+  const rev = () => { burn = 2.6; sound.wake(); me.shake = 1; shared.cheer.value = 1; };
   // On the grid it is a proper start: five lights, then all out, then wheelspin.
   let starting = false, cues: ReturnType<typeof setTimeout>[] = [];
   const abort = () => { cues.forEach(clearTimeout); starting = false; panel.classList.add('out'); };
@@ -110,17 +110,26 @@ async function run() {
     cues = lamps.map((l, i) => setTimeout(() => { l.classList.add('on'); sound.beep(); }, 350 + i * 420)); cues.push(setTimeout(() => { panel.classList.add('out'); sound.go(); rev(); starting = false; }, 2900));
   };
   document.addEventListener('click', (e) => { if (!room.shown && !(e.target as Element).closest('a,button') && hit(e)) start(); });
-  document.addEventListener('pointermove', (e) => { document.body.style.cursor = !room.shown && e.pointerType === 'mouse' && (hit(e) || over(e)) ? 'pointer' : ''; }, { passive: true });
+  document.addEventListener('pointermove', (e) => { document.body.style.cursor = !room.shown && e.pointerType === 'mouse' && (hit(e) || over(e)) ? (over(e)?.turn && !hit(e) ? (pull === null ? 'grab' : 'grabbing') : 'pointer') : ''; }, { passive: true });
   // Each corner's miniature: hover to aim, click to run it, drag sideways to turn the gears.
   const aim = new THREE.Vector3(); let aimed = false, pull: number | null = null;
   const mini = () => (!flight && place_.stop && place_.k > 0.75 ? world.sites[place_.stop - 1] : null) ?? null;
   const over = (e: PointerEvent | MouseEvent) => { const m = mini(); if (!m || (e.target as Element).closest('a,button')) return null; hit(e); return ray.ray.distanceToPoint(tmp.copy(m.group.position).setY(m.group.position.y + 5)) < 11 ? m : null; };
   document.addEventListener('pointerdown', (e) => { if (over(e)?.turn) pull = e.clientX; }); addEventListener('pointerup', () => { pull = null; }); addEventListener('pointercancel', () => { pull = null; });
   document.addEventListener('pointermove', (e) => { aimed = !!mini() && e.pointerType === 'mouse'; if (aimed) { hit(e); ray.ray.at(45, aim); } if (pull !== null) { mini()?.turn?.(e.clientX - pull); pull = e.clientX; } }, { passive: true });
-  const play = (i: number) => { const next = world.sites[i]?.play(); if (next) sections[i + 1].querySelector('.play')!.textContent = next; };
-  document.addEventListener('click', (e) => { const m = !hit(e) && over(e); if (m) play(world.sites.indexOf(m)); });
-  sections.forEach((el, i) => el.querySelector('.play')?.addEventListener('click', () => play(i - 1)));
-  $('.rev').addEventListener('click', start);
+  // Evening falls over the last sector; the button there turns it back. At Euronews the button cuts to the camera on the tower.
+  let wish: boolean | null = null, live = false; const EURONEWS = 4, EVENING = 6, badge = $<HTMLElement>('.live'), say = (i: number, words: string) => { sections[i + 1].querySelector('.play')!.textContent = words; }, dark = () => !calm && (wish ?? place_.stop > EVENING);
+  const onAir = (on: boolean) => { live = on; badge.classList.toggle('on', on); say(EURONEWS, on ? 'Cut the feed' : 'Go live'); };
+  const play = (i: number, pressed = false) => {
+    if (i === EVENING) { if (pressed) wish = !dark(); world.sites[i]!.play(dark()); return say(i, dark() ? 'Bring back the day' : 'Turn on the lights'); }
+    if (i === EURONEWS && pressed) { onAir(!live); if (live) rev(); }
+    const next = world.sites[i]?.play(); if (next) say(i, next);
+  };
+  const dayHaze = haze.clone(), dayFog = haze.clone(), duskHaze = new THREE.Color(0x3a3444), daySun = sun.color.clone(), moon = new THREE.Color(0x8c9cff); let dusk = -1;
+  const evening = (n: number) => { if (n === dusk) return; dusk = shared.night.value = n; haze.copy(dayHaze).lerp(duskHaze, n); scene.fog!.color.copy(dayFog).lerp(duskHaze, n); sun.color.copy(daySun).lerp(moon, n); sun.intensity = mix(7, 0.35, n); scene.environmentIntensity = mix(0.5, 0.17, n); };
+  document.addEventListener('click', (e) => { const m = !hit(e) && over(e); if (m) play(world.sites.indexOf(m), true); });
+  sections.forEach((el, i) => el.querySelector('.play')?.addEventListener('click', () => play(i - 1, true)));
+  $('.rev').addEventListener('click', start); if (calm) $('.go').textContent = 'Scroll to explore';
 
   // --- the little map
   const dot = $<SVGCircleElement>('.map .dot'), done = [...document.querySelectorAll<SVGPathElement>('.map .done')], bounds = [0, GATES[1], GATES[2], LENGTH], cards = [...document.querySelectorAll<HTMLElement>('.card')];
@@ -151,7 +160,7 @@ async function run() {
     me.update(flight ? mix(flight.s, s, glide(clamp(fly * 1.25, 0, 1))) : s, dt, time, burn > 0 ? 38 : 0);
     if (me.v > 6 && me.s > LENGTH - 75 && me.s < LENGTH - 1) shared.cheer.value = Math.min(1, shared.cheer.value + dt * 3); // the stands rise as the lap is finished
     const braking = !flight && me.v > 22 && k > 0.02 && k < 0.6 && me.pitch < -0.004;
-    if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < 2; j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back), burn > 0 ? 9 : 0, p.dx, p.dz); } }
+    if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < (burn > 0 ? 4 : 2); j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back), burn > 0 ? 9 : 0, p.dx, p.dz); } }
     smoke.update(dt); sound.update(burn > 0, shared.cheer.value);
 
     now = shoot(place_, wide, clamp(Math.abs(me.v) / 90, 0, 1));
@@ -164,6 +173,9 @@ async function run() {
       heading.set(mix(flight.pitch, heading.x, e) - arc * flight.tilt, flight.yaw + turn * e, 0); camera.quaternion.setFromEuler(heading);
       camera.position.lerpVectors(flight.eye, camera.position, e).y += arc * flight.rise; camera.position.addScaledVector(flight.v, flight.time * fly * (1 - fly) ** 3); /* carries on from a flight it interrupts */ camera.fov = mix(flight.fov, camera.fov, e) + arc * 8; shown.side = mix(flight.side, now.side, e);
     }
+    if (live && (flight || place_.stop !== EURONEWS + 1 || k < 0.9)) onAir(false);
+    if (live) { world.sites[EURONEWS]!.lens!(camera.position); camera.lookAt(tmp.copy(me.root.position).setY(me.root.position.y + 0.6)); camera.translateZ(-2.4); camera.rotateY(-look.x * 0.2); camera.rotateX(-look.y * 0.14); camera.fov = wide ? 25 : 34; }
+    if (place_.stop <= EVENING) wish = null; { const to = dark() ? 1 : 0, n = shared.night.value; evening(Math.abs(to - n) < 0.004 ? to : n + (to - n) * (1 - Math.exp(-dt * 1.1))); if (n > 0) nearestFloods(tmp.copy(camera.position).lerp(now.look, 0.7)); }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
     camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * (0.3 * Math.abs(shown.side) - 0.1), W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
     spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(sunDir, 30);
@@ -176,7 +188,7 @@ async function run() {
     const gate = flight || calm || k > 0.6 ? -1 : GATES.findIndex((g) => me.s > g - 58 && me.s < g + 34), name = gate < 0 ? -1 : me.v < -4 || (shownCard === gate - 1 && me.v < 1) ? gate - 1 : gate; if (name !== shownCard) { shownCard = name; cards.forEach((c, i) => c.classList.toggle('on', i === name)); }
     root.dataset.lap = String(sectorAt(me.s));
     const sector = sections[place_.stop].dataset.sector ?? ''; if (sector !== shownSector) { shownSector = sector; navLinks.forEach((a) => (a.dataset.sector === sector ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); }
-    const m = world.sites[place_.stop - 1]; if (m && !calm) m.tick(dt, time, place_.stop === 5 ? (aimed ? aim : me.root.position) : null);
+    const m = world.sites[place_.stop - 1]; if (m && !calm) m.tick(dt, time, place_.stop === 5 ? (aimed && !live ? aim : me.root.position) : null);
     speed.subVectors(camera.position, seen).divideScalar(dt); seen.copy(camera.position);
     if (!room.covers) renderer.render(scene, camera);
   };

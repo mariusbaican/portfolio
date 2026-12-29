@@ -27,7 +27,7 @@ export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, su
   const where = new Float32Array(spots.length * 4), look = new Float32Array(spots.length * 4);
   spots.forEach((s, i) => { const n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; where.set([s.x, s.y, s.z, s.r], i * 4); look.set([s.kind, n * Math.PI * 2, 0.78 + ((n * 7919) % 1) * 0.44, 0], i * 4); });
   g.setAttribute('spot', new THREE.InstancedBufferAttribute(where, 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4));
-  const uniforms = { uTime: shared.time, uNoise: shared.noise, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: new THREE.Vector2(fog.near, fog.far) } };
+  const uniforms = { uTime: shared.time, uNoise: shared.noise, uNight: shared.night, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: new THREE.Vector2(fog.near, fog.far) } };
   const mat = new THREE.ShaderMaterial({
     uniforms, alphaToCoverage: true,
     vertexShader: `${CARD} varying vec3 vP; void main() { vec4 p = card( normalize( cameraPosition - spot.xyz - vec3( 0., 4.7 * spot.w, 0. ) ) ); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
@@ -37,7 +37,7 @@ export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, su
       vec3 c = mix( a.rgb * a.a, b.rgb * b.a, m ) / max( cover, .01 ); c *= c;
       vec3 n = mix( texture2D( uNor, vCell.xy + vUv / 8. ).xyz, texture2D( uNor, vCell.zw + vUv / 8. ).xyz, m ) * 2. - 1.; n = normalize( vec3( n.x, n.z, -n.y ) ); n = vec3( vTurn.x * n.x + vTurn.y * n.z, n.y, -vTurn.y * n.x + vTurn.x * n.z );
       vec3 eye = normalize( cameraPosition - vP ); float sunny = cloud( vP.xz ), through = pow( max( dot( -eye, uSun ), 0. ), 3. );
-      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( max( dot( n, uSun ) * .8 + .2, 0. ) + through * .55 ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95;
+      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( max( dot( n, uSun ) * .8 + .2, 0. ) + through * .55 ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .055, .07, .13 ) * ( 1. + n.y * .5 ), uNight );
       c *= vTint * light; float d = distance( cameraPosition, vP ), f = smoothstep( uFog.x, uFog.y, d ); c = mix( c, uHaze, f );
       gl_FragColor = vec4( c, alpha );
       #include <tonemapping_fragment>

@@ -1,7 +1,7 @@
 /** The ground beside the road: which parts are mown, bare or built on, the grass blades near the camera, and trackside furniture. */
 import * as THREE from 'three';
 import { GATES, HALF, LENGTH, STOP_AT, at, curve, height } from '../lib/track';
-import { live, seeded } from './look';
+import { live, seeded, floods } from './look';
 
 export const AREA = 700;
 export const SECTOR_COLOURS = [0xd21f04, 0x1f5fc4, 0xf2a900], SECTORS = ['Projects', 'Experience', 'Education'];
@@ -111,6 +111,6 @@ export function furniture({ clear, straight, loose, wallAt, small, adverts }: Ed
     // The back stays plain: it is behind the words at the next stop.
   });
 
-  if (!small) { const mast: Place[] = []; for (let i = 30; i < LENGTH; i += 62) for (const side of [-1, 1]) { const p = spot(i, (j) => side * (wallAt(side, j) + 5)); if (!straight(i) && clear(p.x, p.z, 22)) { mast.push(p); break; } } const rod = new THREE.CylinderGeometry(0.1, 0.2, 20, 8); rod.translate(0, 10, 0); const lamp = new THREE.BoxGeometry(3.4, 1.1, 0.35); lamp.rotateX(0.5); lamp.translate(0, 20, 0.3); many(rod, steel, mast); many(lamp, steel, mast); }
+  if (!small) { const mast: Place[] = []; for (let i = 30; i < LENGTH; i += 62) for (const side of [-1, 1]) { const p = spot(i, (j) => side * (wallAt(side, j) + 5)); if (!straight(i) && clear(p.x, p.z, 22)) { mast.push(p); break; } } const rod = new THREE.CylinderGeometry(0.1, 0.2, 20, 8); rod.translate(0, 10, 0); const lamp = new THREE.BoxGeometry(3.4, 1.1, 0.35); lamp.rotateX(0.5); lamp.translate(0, 20, 0.3); many(rod, steel, mast); many(lamp, live(new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.5 }), { colour: 'totalEmissiveRadiance += vec3( 1., .94, .82 ) * 9. * uNight;' }), mast); for (const p of mast) floods.push(new THREE.Vector3(p.x, p.y + 20, p.z)); }
   return out;
 }

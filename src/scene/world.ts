@@ -6,7 +6,7 @@ import { PALLOW, PLACES, SITES, shoot } from '../lib/camera';
 import { place } from '../lib/timeline';
 import { forest, grove, type Spot } from './forest';
 import { minis, type Mini } from './sites';
-import { live, seeded } from './look';
+import { live, seeded, floods } from './look';
 import { AREA, SECTOR_COLOURS, blades, furniture, zones } from './verge';
 
 const std = (color: number, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) => live(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
@@ -157,6 +157,9 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
   const flags = new THREE.InstancedMesh(cloth, live(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7 }), { vertex: wave }), 26), poles: THREE.BufferGeometry[] = [], fm = new THREE.Matrix4();
   for (let k = 0; k < 26; k++) { const x = line.x - 68 + k * 6.6, z = line.z - 22, y = height(line.x - 46 + Math.round((x - line.x + 46) / 60) * 60, line.z - 17) + 11.2; poles.push(rod([x, y, z], [x, y + 4.4, z], 0.05)); flags.setMatrixAt(k, fm.makeRotationY(-0.35).setPosition(x, y + 3.4, z)); flags.setColorAt(k, new THREE.Color([0xe8401c, 0xf4efe2, 0xf5b82e][k % 3])); }
   flags.castShadow = true; group.add(flags, solid(poles, steel));
+
+  // the main straight is lit from the stand's roof
+  for (let i = -60; i <= 90; i += 30) { const p = at(i); floods.push(new THREE.Vector3(p.x + p.dz * 13, height(p.x, p.z) + 15, p.z - p.dx * 13)); }
 
   // --- checkpoints
   const sites = minis();
