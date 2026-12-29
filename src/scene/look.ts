@@ -45,6 +45,32 @@ export function live<T extends THREE.MeshStandardMaterial>(mat: T, x: Extra = {}
   return mat;
 }
 
+const ACROSS = 40, PX = 160, COLS = 4; // each site's height picture: metres across, pixels across, and how many sit side by side
+const shade = { map: { value: null as THREE.Texture | null }, at: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1e6, 0, 1e6)) } };
+/** Like live(), for things that stand on a site: dims the sky's light in corners, under roofs and where walls meet the ground. */
+export const grounded = <T extends THREE.MeshStandardMaterial>(mat: T, x: Extra = {}) => live(mat, { ...x, uniforms: { ...x.uniforms, uShade: shade.map, uShadeAt: shade.at },
+  vertexHead: `uniform vec3 uShadeAt[8]; varying vec3 vSw; varying vec3 vSn; flat varying vec4 vSite; ${x.vertexHead ?? ''}`,
+  vertex: `${x.vertex ?? ''} vSw = ( modelMatrix * vec4( transformed, 1. ) ).xyz; vSn = mat3( modelMatrix ) * normal; { vec3 o = modelMatrix[ 3 ].xyz; float best = 1e9; for ( int i = 0; i < 8; i ++ ) { float d = distance( o.xz, uShadeAt[ i ].xz ); if ( d < best ) { best = d; vSite = vec4( uShadeAt[ i ], float( i ) ); } } }`,
+  fragmentHead: `varying vec3 vSw; varying vec3 vSn; flat varying vec4 vSite; uniform sampler2D uShade; ${x.fragmentHead ?? ''}
+    float open() { vec3 n = normalize( vSn ), q = vSw + n * .4 - vSite.xyz; q.y += 5.; float shut = 0.; bool wall = abs( n.y ) < .7; vec2 cell = vec2( mod( vSite.w, ${COLS}. ), floor( vSite.w / ${COLS}. ) );
+      for ( int i = 0; i < 14; i ++ ) { float a = float( i ) * 2.39996, r = .35 + 4.2 * pow( ( float( i ) + .5 ) / 14., 1.5 ); vec2 d = vec2( cos( a ), sin( a ) ); if ( wall && dot( d, n.xz ) < 0. ) d = - d;
+        vec2 uv = clamp( ( q.xz + d * r ) / ${ACROSS}. + .5, .004, .996 ); float rise = max( texture2D( uShade, ( cell + uv ) / vec2( ${COLS}., 2. ) ).r - q.y, 0. ); shut += rise / sqrt( rise * rise + r * r ); }
+      return 1. - .92 * shut / 14.; }`,
+  light: 'float sky = open(); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= sky; reflectedLight.directDiffuse *= .7 + .3 * sky;' });
+
+/** Photographs each site's heights from above, once, for grounded(). */
+export function photographSites(renderer: THREE.WebGLRenderer, groups: THREE.Object3D[]) {
+  const target = new THREE.WebGLRenderTarget(PX * COLS, PX * 2, { type: THREE.HalfFloatType }), cam = new THREE.OrthographicCamera(ACROSS / 2, -ACROSS / 2, ACROSS / 2, -ACROSS / 2, 1, 80), scene = new THREE.Scene(), y0 = { value: 0 };
+  cam.up.set(0, 0, 1); // the picture's up is +z and, with left and right swapped above, its right is +x
+  scene.overrideMaterial = new THREE.ShaderMaterial({ uniforms: { y0 }, side: THREE.DoubleSide, vertexShader: 'varying float y; void main() { vec4 p = modelMatrix * vec4( position, 1. ); y = p.y; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: 'uniform float y0; varying float y; void main() { gl_FragColor = vec4( y - y0 + 5., 0., 0., 1. ); }' });
+  const shadows = renderer.shadowMap.enabled, clear = renderer.autoClear; renderer.shadowMap.enabled = false; renderer.autoClear = false; renderer.setRenderTarget(target); renderer.setClearColor(0, 0); renderer.clear();
+  groups.forEach((g, i) => {
+    const home = g.parent!, o = g.position; shade.at.value[i].copy(o); y0.value = o.y; scene.add(g); target.viewport.set((i % COLS) * PX, Math.floor(i / COLS) * PX, PX, PX); renderer.setRenderTarget(target);
+    cam.position.set(o.x, o.y + 50, o.z); cam.lookAt(o.x, o.y, o.z); renderer.render(scene, cam); home.add(g);
+  });
+  renderer.setRenderTarget(null); renderer.shadowMap.enabled = shadows; renderer.autoClear = clear; shade.map.value = target.texture;
+}
+
 export const seeded = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 /** Repeating noise as a pair of textures: brightness, and the bumps that go with it. */

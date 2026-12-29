@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GATES, LENGTH, height, line, lineCurve, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
 import { BOARD, PALLOW, PLACES, lens, shoot } from '../lib/camera';
-import { dome, shared, sky, sunlight } from './look';
+import { dome, photographSites, shared, sky, sunlight } from './look';
 import { buildWorld } from './world';
 import { Car, Smoke } from './car';
 import { Room } from './pallow';
@@ -29,10 +29,12 @@ async function run() {
   const load = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), again = <T>(get: () => Promise<T>) => get().catch(() => new Promise((r) => setTimeout(r, 500)).then(get));
   // A picture that won't load leaves a plain colour behind; only the car is essential.
   // Unpacked away from the main thread, so the page doesn't freeze while it happens.
-  const unpacked = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
+  const early = (window as unknown as { early: Record<string, Promise<Response> | undefined> }).early; // begun in the page's head; a second try starts afresh
+  const file = async (url: string) => { const begun = early[url]; delete early[url]; const r = await (begun ?? fetch(url)); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r; };
+  const unpacked = async (url: string) => createImageBitmap(await (await file(url)).blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   // The textures are handed out empty, so the world can be built while their pictures are still on the way.
   const arriving: Promise<unknown>[] = [], picture = (url: string, ...instead: number[]) => { const t = new THREE.Texture(); t.flipY = false; arriving.push(again(() => unpacked(url)).catch(() => new ImageData(new Uint8ClampedArray(instead), 1, 1)).then((i) => { t.image = i; t.needsUpdate = true; })); return t; }, font = (f: string) => document.fonts.load(f).catch(() => []);
-  const treeCol = picture('/models/trees.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), car = again(() => load.loadAsync('/models/car.glb')); car.catch(() => {}); // awaited below
+  const treeCol = picture('/models/trees.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), car = again(() => file('/models/car.glb').then((r) => r.arrayBuffer()).then((b) => load.parseAsync(b, ''))); car.catch(() => {}); // awaited below
   adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
 
   const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.6, 0.42, 0.62).normalize();
@@ -175,7 +177,7 @@ async function run() {
   };
   let left = 0; try { if ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type !== 'navigate') left = Number(sessionStorage.lap) || 0; } catch { /* private mode */ }
   if (left) back(left); else if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }
-  await Promise.all(arriving); jump(); me.s = place(stops, y).s; await renderer.compileAsync(scene, camera); drawShadows(); step(5);
+  await Promise.all(arriving); jump(); me.s = place(stops, y).s; photographSites(renderer, world.sites.flatMap((m) => (m ? [m.group] : []))); await renderer.compileAsync(scene, camera); drawShadows(); step(5);
   await full; requestAnimationFrame((t) => { last = t - 16; frame(t); panel.classList.add('out'); sound.go(); root.classList.add('ready'); panel.removeAttribute('role'); panel.setAttribute('aria-hidden', 'true'); });
   if (import.meta.env.DEV) Object.assign(window, { debug: { sound, renderer, me, room, scene, camera, stops, get slow() { return slow; }, get ratio() { return ratio; }, get stop() { return place_; }, get flight() { return flight; } } });
 }

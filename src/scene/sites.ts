@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { live, seeded } from './look';
+import { grounded, live, seeded } from './look';
 
 export type Mini = { group: THREE.Group; play: () => void; tick: (dt: number, time: number, aim: THREE.Vector3 | null) => void; turn?: (dx: number) => void };
-const C = { wall: 0xefe9dc, warm: 0xd9cdb6, brick: 0x8a3a26, roof: 0x3a3f47, steel: 0x7c838c, dark: 0x1c1f24, red: 0xd92a0c, sun: 0xffb912, navy: 0x20304f, blue: 0x3f74ad, slab: 0xaaa69b, pave: 0x8d8a82, wood: 0x9b6b3e, green: 0x3c5a26, white: 0xf6f2e8 };
+const C = { wall: 0xefe9dc, stone: 0xd8cbb2, warm: 0xd9cdb6, brick: 0x8a3a26, roof: 0x3a3f47, steel: 0x7c838c, dark: 0x1c1f24, red: 0xd92a0c, sun: 0xffb912, navy: 0x20304f, blue: 0x3f74ad, slab: 0xaaa69b, pave: 0x8d8a82, wood: 0x9b6b3e, green: 0x3c5a26, white: 0xf6f2e8 };
 const clamp = THREE.MathUtils.clamp, ease = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, up = new THREE.Vector3(0, 1, 0);
 
 type G = THREE.BufferGeometry;
@@ -15,12 +15,12 @@ const box = (color: number, w: number, h: number, d: number, x = 0, y = 0, z = 0
 const tube = (color: number, r: number, h: number, x = 0, y = 0, z = 0, axis: 'x' | 'y' | 'z' = 'y', sides = 20, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, h, sides); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); g.translate(x, y + (axis === 'y' ? h / 2 : 0), z); return tint(g, color); };
 const bar = (color: number, a: number[], b: number[], r = 0.08) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), g = new THREE.CylinderGeometry(r, r, p.distanceTo(q), 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, q.clone().sub(p).normalize())); g.translate(...p.add(q).multiplyScalar(0.5).toArray()); return tint(g, color); };
 /** Painted walls are never one flat colour: slight blotches, dirt near the ground, and courses of brick on the brick ones. */
-const mat = live(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }), {
+const mat = grounded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }), {
   vertexHead: 'varying vec3 vP; varying vec3 vO;', vertex: 'vP = position; vO = normal;', fragmentHead: 'varying vec3 vP; varying vec3 vO;',
   colour: `{ vec3 a = abs( vO ); vec2 w = a.y > .6 ? vP.xz : a.x > .6 ? vP.zy : vP.xy; diffuseColor.rgb *= .86 + .2 * vn( w * .9 ) + .1 * vn( w * 5. ); if ( a.y < .6 ) diffuseColor.rgb *= mix( .7, 1., smoothstep( .1, 1.3, vP.y + .5 * vn( w * 1.7 ) ) );
     if ( a.y < .6 && vColor.r > .18 && vColor.r < .32 && vColor.r > vColor.g * 4. ) { vec2 b = w / vec2( .62, .21 ); b.x += .5 * mod( floor( b.y ), 2. ); vec2 f = fract( b ), t = fwidth( b ); float joint = max( step( f.x, .06 ), step( f.y, .14 ) ), seen = 1. - smoothstep( .25, .8, max( t.x, t.y ) );
       diffuseColor.rgb = mix( diffuseColor.rgb * mix( 1., .72 + .5 * h21( floor( b ) ), seen ), vec3( .30, .25, .21 ), joint * seen * .55 ); } }`,
-}), shiny = live(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.35 }));
+}), shiny = grounded(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.35 }));
 const glassMat = live(new THREE.MeshStandardMaterial({ color: 0x1d2a33, roughness: 0.12, metalness: 0.55, envMapIntensity: 1.5 }));
 const glow = (color: number, on = 0) => live(new THREE.MeshStandardMaterial({ color: 0x15120e, emissive: color, emissiveIntensity: on, roughness: 0.4 }));
 const make = (parts: G[], m: THREE.Material = mat) => { const o = new THREE.Mesh(mergeGeometries(parts), m); o.castShadow = o.receiveShadow = true; return o; };
@@ -142,7 +142,7 @@ function podium(): Mini {
 /** POLITEHNICA: a hall with a clock, two wings and a courtyard. Its windows light up. */
 function campus(): Mini {
   const group = new THREE.Group(), s: G[] = [], g: G[] = [], lit: G[][] = [[], [], [], []]; base(s);
-  s.push(box(C.wall, 17, 8.4, 7.4, 0, 0.15, -7), box(C.warm, 17.5, 0.5, 7.9, 0, 8.5, -7), box(C.roof, 16.4, 0.5, 6.8, 0, 9, -7)); for (const e of [-1, 1]) { s.push(box(C.warm, 5.6, 6.2, 14.6, e * 11, 0.15, -2.6), box(C.white, 6, 0.4, 15, e * 11, 6.3, -2.6)); const f: G[] = [], w: G[] = []; windows(w, f, e * 11, 0.7, 4.7, 5, 5.4, 3, 2, 1, 1.7); g.push(...w); s.push(...f); for (let k = 0; k < 5; k++) for (let j = 0; j < 2; j++) g.push(box(0, 0.08, 1.7, 1.2, e * 8.17, 1.2 + j * 2.7, -2 + k * 1.35)); }
+  s.push(box(C.stone, 17, 8.4, 7.4, 0, 0.15, -7), box(C.warm, 17.5, 0.5, 7.9, 0, 8.5, -7), box(C.roof, 16.4, 0.5, 6.8, 0, 9, -7)); for (const e of [-1, 1]) { s.push(box(C.warm, 5.6, 6.2, 14.6, e * 11, 0.15, -2.6), box(C.white, 6, 0.4, 15, e * 11, 6.3, -2.6)); const f: G[] = [], w: G[] = []; windows(w, f, e * 11, 0.7, 4.7, 5, 5.4, 3, 2, 1, 1.7); g.push(...w); s.push(...f); for (let k = 0; k < 5; k++) for (let j = 0; j < 2; j++) g.push(box(0, 0.08, 1.7, 1.2, e * 8.17, 1.2 + j * 2.7, -2 + k * 1.35)); }
   s.push(box(C.white, 11.4, 0.7, 2.6, 0, 7, -2.6), box(C.white, 11.4, 0.18, 3.8, 0, 0.15, -2)); const ped = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-5.8, 0), new THREE.Vector2(5.8, 0), new THREE.Vector2(0, 1.9)]), { depth: 2.6, bevelEnabled: false }); ped.translate(0, 7.7, -3.9); s.push(tint(ped, C.white)); for (let i = 0; i < 6; i++) { const x = -4.8 + i * 1.92; s.push(tube(C.white, 0.42, 6.5, x, 0.5, -1.8, 'y', 24, 0.34), box(C.white, 1.05, 0.25, 1.05, x, 0.3, -1.8), box(C.white, 1, 0.2, 1, x, 6.85, -1.8)); }
   for (let k = 0; k < 4; k++) s.push(box(C.slab, 12.4 + k * 0.7, 0.16, 1 + k * 0.5, 0, 0.42 - k * 0.09, 0.2 + k * 0.25)); for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) { const w = box(0, 1.1, 2.1, 0.08, -6.9 + i * 2.3, 1.2 + j * 3.6, -3.26); lit[(i * 3 + j) % 4].push(w); s.push(box(C.white, 1.4, 0.15, 0.25, -6.9 + i * 2.3, 1.05 + j * 3.6, -3.2)); }
   const back = (x: number, z: number, w: number, y: number, h: number, cols: number, rows: number, turn = Math.PI) => { const f: G[] = [], q: G[] = []; windows(q, f, 0, y, 0, w, h, cols, rows, 1, 1.8); for (const [from, to] of [[f, s], [q, g]]) for (const k of from) { k.rotateY(turn); k.translate(x, 0, z); to.push(k); } };
