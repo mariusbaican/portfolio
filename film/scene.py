@@ -349,7 +349,7 @@ def yard():
         b.box('concrete', *sorted((s * 3.0, s * 5.6)), -3.4, -2.2, 0, .5); b.box('soil', *sorted((s * 3.1, s * 5.5)), -3.3, -2.3, .4, .52); b.box('timber', *sorted((s * 3.2, s * 5.4)), -3.85, -3.45, .4, .47)
         for x in (3.4, 5.2): b.box('frame', s * x - .05, s * x + .05, -3.8, -3.5, 0, .4)
     b.done()
-    for text, size, at, mat, w in (('BrickBot', .78, (0, -10.6, 4.06), 'glow', 6.8), ('CMS', .85, (0, 4.36, 3.4), 'glow', 3.2), ('Site', .74, (-9.1, -.96, 6.12), 'dark', 4), ('Parts', .62, (9.1, -.94, 5.64), 'glow', 4), ('Links', .6, (-10.2, -5.65, 3.55), 'glow', 4), ('Donate', .56, (10.2, -5.8, 3.4), 'glow', 4.6)): words(text, size, at, mat, e, .04, width=w)
+    for text, size, at, mat, w in (('BrickBot', .78, (0, -10.6, 4.06), 'glow', 6.8), ('CMS', .85, (0, 4.36, 3.4), 'glow', 3.2), ('Site', .74, (-9.1, -.96, 6.12), 'ink', 4), ('Parts', .62, (9.1, -.94, 5.64), 'glow', 4), ('Links', .6, (-10.2, -5.65, 3.55), 'glow', 4), ('Donate', .56, (10.2, -5.8, 3.4), 'glow', 4.6)): words(text, size, at, mat, e, .04, width=w)
     for x, y in ((-5.4, -7.8), (5.4, -7.8), (-4.9, 1.), (4.9, 1.)): rod('pole', (x, y, 0), (x, y, 4.1), .05, 'frame', e, r2=.035); q = Build(e); q.box('frame', x - .32, x + .32, y - .09, y + .09, 4.1, 4.17); q.box('lamp', x - .28, x + .28, y - .06, y + .06, 4.08, 4.1); q.done(0)
     bpy.context.view_layer.update(); return e
 
@@ -478,11 +478,26 @@ t0 = time.time(); terrain(); circuit(); barriers(); markers(); place = yard(); n
 r = scene.render; r.engine = 'CYCLES'; c = scene.cycles; prefs = bpy.context.preferences.addons['cycles'].preferences; prefs.compute_device_type = 'METAL'; prefs.get_devices()
 for d in prefs.devices: d.use = d.type == 'METAL'
 c.device = 'GPU'; c.samples = SAMPLES; c.use_adaptive_sampling = True; c.adaptive_threshold = .03; c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_use_gpu = True; c.max_bounces = 6; c.diffuse_bounces = 2; c.glossy_bounces = 3; c.transmission_bounces = 4; c.transparent_max_bounces = 48; c.caustics_reflective = c.caustics_refractive = False; c.sample_clamp_indirect = 6
-r.resolution_x = WIDTH; r.resolution_y = round(WIDTH * 9 / 16); r.use_persistent_data = True; r.image_settings.file_format = 'PNG'; scene.view_settings.view_transform = 'AgX'; scene.view_settings.look = 'AgX - Medium High Contrast'; scene.view_settings.exposure = .45
+r.resolution_x = WIDTH; r.resolution_y = round(WIDTH * 9 / 16); r.use_persistent_data = True; scene.view_settings.view_transform = 'AgX'; scene.view_settings.look = 'AgX - Medium High Contrast'; scene.view_settings.exposure = .45
 os.makedirs(os.path.join(OUT, 'frames'), exist_ok=True); still = lambda f: f and all(abs(a - b) < 1e-3 for k in ('eye', 'look', 'car') for a, b in zip(D['frames'][f][k], D['frames'][f - 1][k]))
 if '-' in args[0]: a, b = map(int, args[0].split('-')); wanted = [f for n, step in enumerate((8, 4, 2, 1)) for f in range(a, b + 1) if f % step == 0 and (n == 0 or f % (step * 2))]  # every eighth first, so it can be judged early
 else: wanted = [int(q) for q in args[0].split(',')]
+# film/between.py makes the pictures in between, from how far away everything is, which pixels are the car, and where the car and the camera are at each third of a frame
+import OpenImageIO as oiio
+STEPS = 3; vl = scene.view_layers[0]; vl.use_pass_z = vl.use_pass_object_index = True; im = r.image_settings; car, cam, where = bpy.data.objects['car'], scene.camera, []
+for o in car.children_recursive: o.pass_index = 1
+for k in range((len(D['frames']) - 1) * STEPS + 1): scene.frame_set(k // STEPS, subframe=k % STEPS / STEPS); where.append(dict(cam=[list(q) for q in cam.matrix_world], car=[list(q) for q in car.matrix_world], lens=cam.data.lens / cam.data.sensor_height, shift=cam.data.shift_x))
+json.dump(dict(steps=STEPS, where=where), open(os.path.join(OUT, 'where.json'), 'w'))
 for f in wanted:
-    path = os.path.join(OUT, 'frames', f'{f:04d}.png'); t0 = time.time()
-    if '-' in args[0] and (os.path.exists(path) or still(f)): continue  # done before, or the same as the frame before it
-    scene.frame_set(f); r.filepath = path; bpy.ops.render.render(write_still=True); print('FRAME', f, round(time.time() - t0, 1), 's', flush=True)
+    path = os.path.join(OUT, 'frames', f'{f:04d}'); t0 = time.time()
+    if '-' in args[0] and (os.path.exists(path + '.png') or still(f)): continue  # done before, or the same as the frame before it
+    scene.frame_set(f); bpy.ops.render.render(); got = bpy.data.images['Render Result']
+    im.media_type = 'MULTI_LAYER_IMAGE'; im.file_format = 'OPEN_EXR_MULTILAYER'; im.color_depth = '32'; got.save_render(path + '.exr'); src = oiio.ImageInput.open(path + '.exr'); part = 0; found = {}
+    while src.seek_subimage(part, 0):
+        names = src.spec().channelnames; px = src.read_image(part, 0, 0, len(names), 'float')
+        for q, n in enumerate(names):
+            for key in ('Depth', 'Index'):
+                if key in n: found[key] = px[..., q]
+        part += 1
+    src.close(); np.savez_compressed(path + '.npz', depth=np.minimum(found['Depth'], 5e4).astype(np.float32), car=found['Index'] > .5); os.remove(path + '.exr')
+    im.media_type = 'IMAGE'; im.file_format = 'PNG'; im.color_mode = 'RGB'; im.color_depth = '8'; got.save_render(path + '.png'); print('FRAME', f, round(time.time() - t0, 1), 's', flush=True)  # the picture last: it marks the frame as done
