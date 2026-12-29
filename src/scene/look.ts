@@ -22,7 +22,7 @@ THREE.ShaderChunk.lights_fragment_begin = `${lighting.slice(0, spot)}
   ${CALL}
 #endif
 ${lighting.slice(spot + CALL.length)}`;
-const CLOUD = `#define CLOUDS
+export const CLOUD = `#define CLOUDS
 uniform float uTime;
 float h21( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float vn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( h21( i ), h21( i + vec2( 1, 0 ) ), f.x ), mix( h21( i + vec2( 0, 1 ) ), h21( i + vec2( 1, 1 ) ), f.x ), f.y ); }
@@ -84,7 +84,7 @@ export function sky(renderer: THREE.WebGLRenderer, sun: THREE.Vector3) {
 
 /** The sky you see: hazy at the edge of the world, deeper blue above, with slow streaks of cloud. */
 export function dome(haze: THREE.Color) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(800, 32, 24), new THREE.ShaderMaterial({
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { haze: { value: haze }, uTime: shared.time },
     vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }',
     fragmentShader: CLOUD + `varying vec3 p; uniform vec3 haze; void main() { vec3 d = normalize( p ); float y = max( d.y, 0. );

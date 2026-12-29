@@ -49,9 +49,11 @@ export const POINTS = pts;
 export const LENGTH = pts.length;
 export const wrap = (s: number) => ((s % LENGTH) + LENGTH) % LENGTH;
 
-/** Gentle hills. Everything stands on this, the road included. */
-export const height = (x: number, z: number) =>
-  3.4 * Math.sin(x / 83 + 0.6) * Math.cos(z / 71) + 1.8 * Math.sin((x + z) / 47) + 0.05 * Math.max(0, Math.hypot(x, z * 1.3) - 330);
+/** Gentle rises, with bigger hills all round the circuit. Everything stands on this, the road included. */
+export const height = (x: number, z: number) => {
+  const far = Math.max(0, Math.hypot(x * 0.86, z * 1.25) - 300), ridge = 0.75 + 0.45 * Math.sin(Math.atan2(z, x) * 5 + 1) + 0.25 * Math.sin(Math.atan2(z, x) * 11);
+  return 3.4 * Math.sin(x / 83 + 0.6) * Math.cos(z / 71) + 1.8 * Math.sin((x + z) / 47) + ridge * 62 * (1 - Math.exp(-((far / 210) ** 2)));
+};
 
 export function at(s: number) {
   s = wrap(s);

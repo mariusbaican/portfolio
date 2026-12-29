@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, LENGTH, LINE, STOP_AT, at, curve, distance, height } from '../lib/track';
+import { HALF, LENGTH, LINE, STOP_AT, at, curve, height } from '../lib/track';
 import { PALLOW, PLACES, SITES, shoot } from '../lib/camera';
 import { place } from '../lib/timeline';
+import { forest, type Spot } from './forest';
 import { grain, live, seeded } from './look';
 
 const std = (color: number, roughness = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) => live(new THREE.MeshStandardMaterial({ color, roughness, ...extra }));
@@ -65,12 +66,12 @@ function massing(i: number): THREE.BufferGeometry[] {
 
 export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group };
 
-export function buildWorld(trees: THREE.Group, small: boolean, wide: boolean): World {
+export function buildWorld(treeCol: THREE.Texture, treeNor: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog, small: boolean, wide: boolean): World {
   const group = new THREE.Group(), rnd = seeded(11);
   const [speckle, speckleN] = grain(512, [[256, 0.5], [128, 0.3], [32, 0.2]], 3, 1.7), [turf, turfN] = grain(512, [[256, 0.45], [96, 0.35], [24, 0.2]], 8, 5);
 
   // --- ground, darkened where things stand on it
-  const SPAN = 1100, CELLS = 220, ground = new THREE.PlaneGeometry(SPAN, SPAN, CELLS, CELLS); ground.rotateX(-Math.PI / 2);
+  const SPAN = 1400, CELLS = 240, ground = new THREE.PlaneGeometry(SPAN, SPAN, CELLS, CELLS); ground.rotateX(-Math.PI / 2);
   const gp = ground.attributes.position;
   for (let i = 0; i < gp.count; i++) gp.setY(i, height(gp.getX(i), gp.getZ(i)));
   ground.computeVertexNormals();
@@ -167,27 +168,16 @@ export function buildWorld(trees: THREE.Group, small: boolean, wide: boolean): W
   const kept = new Set<number>(), cell = (x: number, z: number) => Math.floor(x / 4 + 500) * 1000 + Math.floor(z / 4 + 500), keep = (x: number, z: number, r: number) => { for (let a = -r; a <= r; a += 4) for (let b = -r; b <= r; b += 4) if (a * a + b * b <= r * r) kept.add(cell(x + a, z + b)); };
   const way = PLACES.map((s, i) => ({ s, from: i * 2760, to: i * 2760 + 690 })), dir = new THREE.Vector3();
   for (let y = 0; y < way[way.length - 1].from; y += 30) { const p = place(way, y), v = shoot(p, wide), reach = v.eye.distanceTo(v.look) * (p.stop === PALLOW ? 1 : 0.9); dir.subVectors(v.look, v.eye).normalize(); for (let d = 0; d < reach; d += 8) keep(v.eye.x + dir.x * d, v.eye.z + dir.z * d, 8 + d * 0.12); }
-  const clearOf = (x: number, z: number) => !kept.has(cell(x, z)) && distance(x, z) > 21 && !(Math.abs(z - line.z) < 42 && x > -110 && x < 130) && SITES.every((s) => Math.hypot(x - s.x, z - s.z) > 27);
-  const kinds = ['tree0', 'tree1', 'tree2', 'tree3', 'far0', 'far1', 'far2', 'far3'].map((name) => trees.getObjectByName(name)!).map((t) => { const part = (name: string) => t.children.find((c) => c.name.startsWith(name)) as THREE.Mesh; return { leaves: part('leaves'), trunk: part('trunk') }; });
-  const spots: { x: number; z: number; r: number; kind: number }[] = [], want = small ? 420 : 900;
-  for (let tries = 0; spots.length < want && tries < 30000; tries++) {
-    const x = (rnd() - 0.5) * 900, z = (rnd() - 0.5) * 640; if (Math.sin(x / 31) + Math.sin(z / 27 + 2) + Math.sin((x - z) / 53) < 0.15 || !clearOf(x, z)) continue;
-    const r = 0.95 + rnd() * 0.85; if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < 3.1 * r)) continue;
-    spots.push({ x, z, r, kind: Math.sin(x / 60 + z / 45) > 0.45 ? 3 : (rnd() * 3) | 0 }); if (distance(x, z) > 48) spots[spots.length - 1].kind += 4; dab(x, z, 4.6 * r, 0.62);
+  for (let i = 0; i < LENGTH; i += 4) { const p = at(i); keep(p.x, p.z, 20); }
+  SITES.forEach((q) => keep(q.x, q.z, 26)); for (let x = -120; x <= 130; x += 8) for (let z = -44; z <= 24; z += 8) kept.add(cell(line.x + x, line.z + z)), keep(line.x + x, line.z + z, 8);
+  const spots: Spot[] = [], step = small ? 8.2 : 6.2, wood = (x: number, z: number) => Math.sin(x / 41) + Math.sin(z / 37 + 2) + Math.sin((x - z) / 67) + 0.5 * Math.sin((x + 2 * z) / 23);
+  for (let gx = -560; gx < 560; gx += step) for (let gz = -470; gz < 470; gz += step) {
+    const x = gx + rnd() * step, z = gz + rnd() * step, chance = rnd(), out = Math.hypot(x * 0.86, z * 1.25), w = wood(x, z);
+    if (kept.has(cell(x, z)) || (out < 290 ? w < 0.35 + chance * 1.2 : chance > 0.86 || w < -1.1)) continue;
+    const r = 0.8 + rnd() * 0.55, belt = Math.sin(x / 71 + z / 53) + Math.sin((x - 2 * z) / 97) * 0.7; spots.push({ x, y: height(x, z) - 0.15, z, r, kind: belt > 0.55 ? 3 : belt < -0.95 ? 2 : rnd() < 0.34 ? 1 : 0 });
+    if (out < 330) dab(x, z, 4.2 * r, 0.5);
   }
-  shadeTex.needsUpdate = true;
-  const foliage = live(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, envMapIntensity: 0.5 }), {
-    vertex: 'float gust = sin( uTime * 1.3 + instanceMatrix[3].x * .09 ) * .5 + sin( uTime * 2.7 + instanceMatrix[3].z * .2 + position.y ) * .2; transformed.x += gust * .018 * position.y * position.y; transformed.z += gust * .010 * position.y * position.y;',
-  }), bark = std(0x4a3626, 0.95), tint = new THREE.Color(), q = new THREE.Quaternion(), cells = new Map<string, typeof spots>();
-  spots.forEach((s) => { const key = `${s.kind}|${Math.floor(s.x / 130)}|${Math.floor(s.z / 130)}`; cells.set(key, [...(cells.get(key) ?? []), s]); });
-  for (const list of cells.values()) {
-    const kind = kinds[list[0].kind], leaves = new THREE.InstancedMesh(kind.leaves.geometry, foliage, list.length), trunks = new THREE.InstancedMesh(kind.trunk.geometry, bark, list.length), m = new THREE.Matrix4();
-    list.forEach((s, i) => {
-      m.compose(new THREE.Vector3(s.x, height(s.x, s.z), s.z), q.setFromAxisAngle(up, rnd() * 6.28), new THREE.Vector3(s.r, s.r * (0.9 + rnd() * 0.3), s.r));
-      leaves.setMatrixAt(i, m); trunks.setMatrixAt(i, m); leaves.setColorAt(i, s.kind % 4 === 3 ? tint.setHSL(0.36 + rnd() * 0.04, 0.45, 0.17 + rnd() * 0.05) : tint.setHSL(0.17 + rnd() * 0.1, 0.62, 0.23 + rnd() * 0.1));
-    });
-    leaves.castShadow = leaves.receiveShadow = true; group.add(leaves, trunks);
-  }
+  shadeTex.needsUpdate = true; group.add(forest(spots, treeCol, treeNor, sun, fog));
   return { group, board, frame };
 }
 export { box, rod, solid, std };

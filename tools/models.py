@@ -1,7 +1,7 @@
-"""Models for the circuit: `pnpm models` writes public/models/car.glb and trees.glb.
+"""Models for the circuit: `pnpm models` writes public/models/car.glb.
 Blender axes: x forward, y left, z up, metres. An original single-seater, not a copy of a real one."""
-import bpy, math, os, random, sys
-from mathutils import Vector, noise
+import bpy, math, os
+from mathutils import Vector
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'models')
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -217,29 +217,4 @@ def _apply(o, m):
     with bpy.context.temp_override(object=o, active_object=o): bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-def clear():
-    for o in list(scene.objects): bpy.data.objects.remove(o)
-
-
-def trees():
-    """model-railway trees: a trunk and clumps of foam, shaded darker inside and underneath"""
-    for t in range(8): # 0 to 3, then the same four again with fewer faces, for the distance
-        far = t > 3; t %= 4; random.seed(4 + t)
-        root = empty(f"{'far' if far else 'tree'}{t}"); tall = t == 3
-        tube('trunk', [(0, 0, -.3), (.03, .02, 1.1), (-.02, .05, 2.6)], .13, 'trunk', sides=7, parent=root)
-        V, F, C = [], [], []
-        blobs = [((0, 0, 1.6 + k * .85), 1.12 - k * .17) for k in range(6)] if tall else [((0, 0, 3.3), 1.45)] + [((1.15 * math.cos(a), 1.15 * math.sin(a), 2.6 + random.uniform(-.2, 1.1)), random.uniform(.8, 1.1)) for a in [k * 1.05 + random.uniform(-.2, .2) for k in range(6)]] + [((random.uniform(-.4, .4), random.uniform(-.4, .4), 4.35), .85)]
-        for (cx, cy, cz), r in blobs:
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2 if far else 3, radius=1); o = bpy.context.object; b = len(V); off = Vector((random.random() * 50, t * 9, 0))
-            for v in o.data.vertices:
-                n = v.co.normalized(); k = 1 + .30 * noise.noise(n * 2.3 + off) + .17 * noise.noise(n * 6 + off)
-                p = Vector((cx, cy, cz)) + Vector((n.x, n.y, n.z * (.95 if tall else .85))) * r * k; V.append(p)
-                buried = min([1.0] + [(p - Vector(c)).length / q for c, q in blobs if (c, q) != ((cx, cy, cz), r)])
-                C.append(max(.0, min(1.0, (.30 + .45 * (n.z * .5 + .5) + .55 * (k - .85))) * (.45 + .55 * max(0, min(1, (buried - .6) / .5)))))
-            F += [tuple(b + i for i in p.vertices) for p in o.data.polygons]; bpy.data.objects.remove(o)
-        o = add('leaves', V, F, 'leaves', parent=root)
-        a = o.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
-        for i, c in enumerate(C): a.data[i].color = (c, c, c, 1)
-
-
-car(); export('car.glb'); clear(); trees(); export('trees.glb')
+car(); export('car.glb')

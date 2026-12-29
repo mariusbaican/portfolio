@@ -18,14 +18,14 @@ async function run() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   const lights = [...document.querySelectorAll('.lights i')], step = (n: number) => lights.forEach((l, i) => l.classList.toggle('on', i < n));
   step(1);
-  const load = new GLTFLoader(), [carModel, treeModel] = await Promise.all([load.loadAsync('/models/car.glb'), load.loadAsync('/models/trees.glb'), document.fonts.load('900 40px "Anybody Variable"'), document.fonts.load('800 40px Gabarito')]);
+  const load = new GLTFLoader(), pictures = new THREE.TextureLoader(), [carModel, treeCol, treeNor] = await Promise.all([load.loadAsync('/models/car.glb'), pictures.loadAsync('/models/trees.webp'), pictures.loadAsync('/models/trees-n.webp'), document.fonts.load('900 40px "Anybody Variable"'), document.fonts.load('800 40px Gabarito')]);
   step(2); await new Promise((r) => setTimeout(r));
 
-  const scene = new THREE.Scene(), haze = new THREE.Color(0xb9bda6), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 900), sunDir = new THREE.Vector3(-0.52, 0.6, 0.62).normalize();
-  const air = dome(haze); scene.add(air); scene.fog = new THREE.Fog(haze, 130, 620);
+  const scene = new THREE.Scene(), haze = new THREE.Color(0xb9bda6), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.52, 0.6, 0.62).normalize();
+  const air = dome(haze); scene.add(air); scene.fog = new THREE.Fog(haze, 120, 980);
   scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.62;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
-  const world = buildWorld(treeModel.scene, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
+  const world = buildWorld(treeCol, treeNor, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group); step(3); await new Promise((r) => setTimeout(r));
   const me = new Car(carModel.scene), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 
