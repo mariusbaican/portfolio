@@ -1,28 +1,32 @@
 ---
 import '../styles/site.css';
+import logos from '@iconify-json/logos/icons.json';
 import display from '@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2?url';
 import { GATES, LENGTH, POINTS } from '../lib/track';
 
 const checkpoints = [
-  { id: 'brick-web', sector: 'projects', label: 'Projects', title: 'brick-web', play: 'Open the doors', lead: 'The web platform for BrickBot, the robotics team I mentor.',
+  { id: 'brick-web', sector: 'projects', title: 'brick-web', play: 'Open the doors', lead: 'The web platform for BrickBot, the robotics team I mentor.',
     text: 'It covers the public site, links page, CMS, parts inventory and accounts. Members use one login for everything, and the database enforces what each of them is allowed to do. The site also takes card donations.',
     stack: 'TypeScript, Astro, React, Tailwind CSS, Supabase, Cloudflare, Stripe', links: [['See it live', 'https://dev.brickbot.ro/en/'], ['Code', 'https://github.com/BrickBot15996/brick-web']] },
   { id: 'pallow', sector: 'projects', title: 'Pallow' },
-  { id: 'brickdocs', sector: 'projects', label: 'Projects', title: 'BrickDocs', play: 'Spin the gears, or drag them', lead: 'Interactive lessons on how a competition robot works.',
+  { id: 'brickdocs', sector: 'projects', title: 'BrickDocs', play: 'Spin the gears, or drag them', lead: 'Interactive lessons on how a competition robot works.',
     text: 'They’re for newcomers to the team, who get to turn the gears and take the robot apart themselves. I’m rebuilding it now.',
     stack: 'TypeScript, Astro, MDX', links: [['See it in progress', 'https://dev.docs.brickbot.ro'], ['Code', 'https://github.com/BrickBot15996/brickbot-docs/tree/remake']] },
-  { id: 'quickstart', sector: 'projects', label: 'Projects', title: 'Quickstart', play: 'Run the pit stop', lead: 'The framework our robots start from.',
+  { id: 'quickstart', sector: 'projects', title: 'Quickstart', play: 'Run the pit stop', lead: 'The framework our robots start from.',
     text: 'You describe the robot as subsystems and what it does as commands, which can run in sequence, in parallel or on a condition. Motor control, motion profiles and localization are built in. You can also record a driver’s run and replay it as an autonomous one.',
     stack: 'Kotlin, Java', links: [['Code', 'https://github.com/BrickBot15996/new_quickstart']] },
-  { id: 'euronews', sector: 'experience', label: 'Experience', title: 'Euronews Romania', play: 'Go live', lead: 'Web Development Intern, June to September 2026',
-    text: 'I built accessible interfaces in React and Next.js and connected them to backend cloud services for data, authentication and error handling.', links: [] },
-  { id: 'brickbot', sector: 'experience', label: 'Experience', title: 'BrickBot', play: 'Replay the climb', lead: 'Robotics Team Mentor, 2023 to present',
+  { id: 'euronews', sector: 'experience', title: 'Euronews Romania', play: 'Go live', lead: 'Web Development Intern', when: 'June to September 2026',
+    text: 'I built accessible interfaces in React and Next.js and connected them to backend cloud services for data, authentication and error handling.', stack: 'React, Next.js', links: [] },
+  { id: 'brickbot', sector: 'experience', title: 'BrickBot', play: 'Replay the climb', lead: 'Robotics Team Mentor', when: '2023 to present',
     text: 'I coached the team to its first World Championship qualification and a global top-10 finish out of 8,000+ teams. I also guide students through engineering, CAD and software architecture.', links: [] },
-  { id: 'politehnica', sector: 'education', label: 'Education', title: 'POLITEHNICA Bucharest', play: 'Turn on the lights', lead: 'Computer Science and Engineering student', text: '', links: [] },
+  { id: 'politehnica', sector: 'education', title: 'POLITEHNICA Bucharest', play: 'Turn on the lights', lead: 'Computer Science and Engineering student', text: '', links: [] },
 ];
 const path = (from: number, to: number) => 'M' + Array.from({ length: Math.floor((to - from) / 6) + 1 }, (_, i) => POINTS[Math.min(from + i * 6, to) % LENGTH]).map((p) => `${p.x.toFixed(0)} ${p.z.toFixed(0)}`).join('L');
 const cuts = [0, GATES[1], GATES[2], LENGTH];
 const sectors = [['Projects', 'brick-web, Pallow, BrickDocs, Quickstart'], ['Experience', 'Euronews Romania, BrickBot'], ['Education', 'POLITEHNICA Bucharest']];
+// Technologies as their own logos, the same marks as on the trackside boards. true: the logo already spells the name.
+const marks: Record<string, [string, boolean?]> = { TypeScript: ['typescript-icon'], Astro: ['astro-icon'], React: ['react'], 'React Native': ['react'], 'Next.js': ['nextjs-icon'], 'Tailwind CSS': ['tailwindcss-icon'], Supabase: ['supabase-icon'], Cloudflare: ['cloudflare-icon'], Stripe: ['stripe', true], Expo: ['expo-icon'], SQLite: ['sqlite', true], MDX: ['mdx', true], Kotlin: ['kotlin-icon'], Java: ['java'] };
+const stack = (names: string) => names.split(', ').map((name) => { const [key, whole] = marks[name], { body, width = 256, height = 256 } = (logos.icons as Record<string, { body: string; width?: number; height?: number }>)[key]; return { name, whole, box: `0 0 ${width} ${height}`, width: Math.round((20 * width) / height), body }; });
 const people = [['Ana', 'rose-stripe'], ['Mihai', 'ink-gingham'], ['Tom', 'sky-line'], ['Ben', 'coral-stripe']];
 const about = 'Marius Baican builds web platforms, from the database to the interface, and mentors a robotics team. Open to internships in Bucharest or remote.';
 ---
@@ -36,7 +40,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <meta property="og:title" content="Marius Baican, full-stack developer" />
     <meta property="og:description" content={about} />
     <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#26331d" />
+    <meta name="theme-color" content="#0c1430" />
     <link rel="preload" href={display} as="font" type="font/woff2" crossorigin />
     <script is:inline>document.documentElement.classList.add('three'); if (location.hash || (performance.getEntriesByType('navigation')[0]?.type !== 'navigate' && sessionStorage.lap)) document.documentElement.classList.add('deep');</script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -47,9 +51,9 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <canvas id="scene" aria-hidden="true"></canvas>
     <div class="veil" aria-hidden="true"></div>
     <header class="nav">
-      <a class="me" href="#start">Marius Baican</a>
+      <a class="me" href="#start"><b aria-hidden="true">18</b><span translate="no">Marius Baican</span></a>
       <nav aria-label="Main">
-        <a href="#brick-web" data-sector="projects">Projects</a><a href="#euronews" data-sector="experience">Experience</a><a href="#politehnica" data-sector="education">Education</a><a href="#contact" data-sector="contact">Contact</a>
+        {[['brick-web', 'projects', 'Projects', 4], ['euronews', 'experience', 'Experience', 2], ['politehnica', 'education', 'Education', 1], ['contact', 'contact', 'Contact', 1]].map(([to, sector, name, n]) => <a href={`#${to}`} data-sector={sector}>{name}<span class="bars" aria-hidden="true">{Array.from({ length: n as number }, () => <i><b></b></i>)}</span></a>)}
         <span class="tools"><button class="sound" type="button" aria-pressed="false" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor" /><path class="waves" d="M15 9a4.200 4.200 0 0 1 0 6M17.600 6.400a8 8 0 0 1 0 11.200" /><path class="cross" d="M15.500 9.500l5 5m0-5l-5 5" /></svg></button><a class="resume" href="/resume.pdf" target="_blank" rel="noopener">Resume</a></span>
       </nav>
     </header>
@@ -57,12 +61,13 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
     <main>
       <section class="stop first" id="start" data-stop>
         <div class="hold"><div class="words">
-          <h1 tabindex="-1" translate="no">Marius<br />Baican</h1>
+          <div class="plate"><h1 tabindex="-1" translate="no">Marius<br />Baican</h1><span class="number" aria-hidden="true">18</span></div>
+          <div class="slab">
           <p class="lead">I build web platforms, from the database to the interface.</p>
           <p>Computer Science and Engineering student at POLITEHNICA Bucharest. Web development intern at Euronews Romania in 2026.</p>
           <p><strong>Open to internships, Bucharest or remote.</strong></p>
           <p class="cue"><span class="go">Scroll to drive</span><button class="rev" type="button">Do a burnout</button></p>
-        </div></div>
+        </div></div></div>
       </section>
       {checkpoints.map((c) => c.id === 'pallow' ? (
         <section class="stop flat" id="pallow" data-stop data-sector="projects">
@@ -72,7 +77,7 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
               <h2 tabindex="-1"><img class="pallow-logo" src="/pallow/pallow.svg" alt="Pallow" width="215" height="54" /></h2>
               <p class="pallow-title"><span>Remember </span><span>the little </span><span>things about </span><span>your friends</span></p>
               <p>A mobile app for remembering what’s going on with your friends. Type or say what’s new, and AI picks out what’s worth keeping. You check the list before anything is saved to your phone. Still in development.</p>
-              <p class="stack">TypeScript, Expo, React Native, SQLite, Cloudflare</p>
+              <ul class="stack" translate="no">{stack('TypeScript, Expo, React Native, SQLite, Cloudflare').map((s) => <li><svg viewBox={s.box} width={s.width} height="20" class:list={{ whole: s.whole }} aria-hidden="true" set:html={s.body} /><span class:list={{ unseen: s.whole }}>{s.name}</span></li>)}</ul>
               <p class="links"><a href="https://github.com/mariusbaican/pallow">Code</a></p>
             </div>
             <img class="sofa-back" src="/pallow/sofa-back.svg" alt="" draggable="false" />
@@ -83,30 +88,31 @@ const about = 'Marius Baican builds web platforms, from the database to the inte
       ) : (
         <section class:list={["stop", { flip: c.id === "euronews", opens: ["brick-web", "euronews", "politehnica"].includes(c.id) }]} id={c.id} data-stop data-sector={c.sector}>
           <div class="hold"><div class="words">
-            <p class="sector">{c.label}</p>
-            <h2 tabindex="-1" translate="no" class:list={{ long: c.title.length > 16 }}>{c.title.split(' ').map((w, i) => <>{i > 0 && ' '}<span class="whole">{w}</span></>)}</h2>
-            <p class="lead">{c.lead}</p>
+            <div class="plate"><h2 tabindex="-1" translate="no" class:list={{ long: c.title.length > 16 }}>{c.title.split(' ').map((w, i) => <>{i > 0 && ' '}<span class="whole">{w}</span></>)}</h2></div>
+            <div class="slab">
+            <p class="lead">{c.lead}{c.when && <span class="when">{c.when}</span>}</p>
             {c.text && <p>{c.text}</p>}
-            {c.stack && <p class="stack">{c.stack}</p>}
+            {c.stack && <ul class="stack" translate="no">{stack(c.stack).map((s) => <li><svg viewBox={s.box} width={s.width} height="20" class:list={{ whole: s.whole }} aria-hidden="true" set:html={s.body} /><span class:list={{ unseen: s.whole }}>{s.name}</span></li>)}</ul>}
             <p class="links">{c.links!.map(([t, u]) => <a href={u}>{t}</a>)}<button class="play" type="button">{c.play}</button></p>
-          </div></div>
+          </div></div></div>
         </section>
       ))}
       <section class="stop last" id="contact" data-stop data-sector="contact">
         <div class="hold"><div class="words">
-          <h2 tabindex="-1">Get in touch</h2>
+          <div class="plate"><h2 tabindex="-1">Get in touch</h2></div>
+          <div class="slab">
           <p class="lead"><a href="mailto:marius.baican18@gmail.com">marius.baican18@gmail.com</a></p>
           <p class="links"><a href="https://linkedin.com/in/mariusbaican">LinkedIn</a><a href="https://github.com/mariusbaican">GitHub</a><a href="/resume.pdf" target="_blank" rel="noopener">Resume</a></p>
-        </div></div>
+        </div></div></div>
       </section>
     </main>
     <p class="live" aria-hidden="true">Live</p>
     <div class="cards" aria-hidden="true">{sectors.map(([name, what], i) => <div class={`card in${i}`}><p>{name}</p><span>{what}</span></div>)}</div>
-    <svg class="map" viewBox="-300 -195 610 375" aria-hidden="true">
+    <div class="dash" aria-hidden="true"><p><b>0</b>km/h</p><svg class="map" viewBox="-300 -195 610 375">
       <path class="all" d={path(0, LENGTH)} />
       {[0, 1, 2].map((i) => <path class={`done d${i}`} pathLength="1" d={path(cuts[i], cuts[i + 1])} />)}
       <circle class="dot" r="13" cx={POINTS[0].x} cy={POINTS[0].z} />
-    </svg>
+    </svg></div>
     <script>import '../scene/main';</script>
   </body>
 </html>

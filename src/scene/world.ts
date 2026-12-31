@@ -78,8 +78,8 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
     fragmentHead: `#define HALF ${HALF.toFixed(3)}\n#define LAP ${LENGTH.toFixed(1)}\n#define POLE ${LINE[0].toFixed(3)}\n` + 'varying float vI; varying vec2 vR; varying vec3 vW; uniform sampler2D uGrit; uniform float uRush; float wear; float coat; float within( float v, float a, float b, float w ) { return smoothstep( a - w, a + w, v ) * ( 1. - smoothstep( b - w, b + w, v ) ); }',
     colour: `{ vec3 grit = texture2D( uGrit, vW.xz / 3.1 ).ggg / .0123; grit = mix( grit, texture2D( uGrit, vec2( vR.x * HALF * 2. / 3.1, vR.y * 6. / 40. ) ).ggg / .0123, .85 * uRush ); /* at speed the stones become streaks */ vec3 broad = texture2D( uGrit, mat2( .8, .6, -.6, .8 ) * vW.xz / 13. ).ggg / .0123; float g = clamp( grit.g * .6, 0., 1.2 ), x = vR.x * 2. - 1., along = vR.y * 6.; float line = vI;
       wear = exp( -pow( ( abs( x - line ) - .12 ) * 9., 2. ) ) * .8 + exp( -pow( ( x - line ) * 2.6, 2. ) ) * .5; wear *= .75 + .5 * vn( vec2( x * 9., along / 14. ) );
-      float age = vn( vec2( along / 31., x * 1.3 + 5. ) ), lane = step( .5, fract( along / 94. + .12 ) );
-      vec3 c = mix( vec3( .066, .063, .060 ), vec3( .098, .094, .088 ), age ) * mix( vec3( 1. ), grit, .85 ) * mix( vec3( 1. ), broad, .55 ); c *= mix( .84, 1.04, lane ); // laid in lengths of different ages
+      float age = vn( vec2( along / 31., x * 1.3 + 5. ) );
+      vec3 c = mix( vec3( .066, .063, .060 ), vec3( .098, .094, .088 ), age ) * mix( vec3( 1. ), grit, .85 ) * mix( vec3( 1. ), broad, .55 );
       c *= 1. - .55 * wear; c *= 1. - .30 * smoothstep( .55, .8, vn( vW.xz / 4.3 + 17. ) * .7 + vn( vW.xz / 1.1 ) * .3 );
       { float seam = abs( x * HALF - .4 - .06 * vn( vec2( along * .7, 3. ) ) ), sw = fwidth( x * HALF ); c *= 1. - .55 * ( 1. - smoothstep( .015, .03 + sw, seam ) ) * ( .02 / ( .02 + sw * .4 ) ); }
       float side = x * HALF, ws = fwidth( side ), wl = fwidth( along ), paint = within( abs( side ), HALF - .32, HALF - .1, ws );                      // edge lines

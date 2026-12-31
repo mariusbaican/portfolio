@@ -18,7 +18,7 @@ export function place(stops: Stop[], y: number): Place {
   if (y <= stops[0].to) return { s: stops[0].s, stop: 0, k: 1, out: true };
   if (y >= stops[last].from) return { s: stops[last].s, stop: last, k: 1, out: false };
   let i = 0;
-  while (y > stops[i + 1].to) i++;
+  while (i < last - 1 && y > stops[i + 1].to) i++; // the last stop can measure shorter than the screen when a phone hides its address bar
   const a = stops[i], b = stops[i + 1];
   if (y >= b.from) return { s: b.s, stop: i + 1, k: 1, out: y > (b.from + b.to) / 2 };
   const u = (y - a.to) / (b.from - a.to), away = 0.4, near = b.gate ? 0.56 : 0.4, out = u < away; // into a new sector: stay behind the car for a while, long enough to pass under its bridge

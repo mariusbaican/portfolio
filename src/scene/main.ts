@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GATES, LENGTH, height, line, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
 import { Pace } from '../lib/pace';
-import { BOARD, PALLOW, PLACES, lens, lift, room as standBack, settle, shoot } from '../lib/camera';
+import { BOARD, PALLOW, PLACES, lens, lift, room as standBack, shoot } from '../lib/camera';
 import { dome, photographSites, shared, sky, sunlight, nearestFloods } from './look';
 import { buildWorld } from './world';
 import { Car, Smoke } from './car';
@@ -56,7 +56,7 @@ async function run() {
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 
   // --- how big things are on this screen
-  const sections = [...document.querySelectorAll<HTMLElement>('[data-stop]')]; let stops: Stop[] = [], tops: number[] = [], topOf = -1, W = 0, H = 0, wide = true; // tops: where the words begin, from the top of the screen
+  const sections = [...document.querySelectorAll<HTMLElement>('[data-stop]')]; let stops: Stop[] = [], tops: number[] = [], W = 0, H = 0, wide = true; // tops: where the words begin, from the top of the screen
   const boardH = BOARD.h, frameBits: THREE.Mesh[] = [];
   const backArt = document.createElement('canvas'); backArt.width = 1024; backArt.height = 512; { const c = backArt.getContext('2d')!; c.fillStyle = '#FFD65C'; c.fillRect(0, 0, 1024, 512); c.fillStyle = '#20234f'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 110px Gabarito, sans-serif'; c.fillText('Pallow', 512, 262, 940); }
   const backTex = new THREE.CanvasTexture(backArt); backTex.colorSpace = THREE.SRGBColorSpace; backTex.anisotropy = 8; const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.7 });
@@ -64,7 +64,7 @@ async function run() {
   const measure = () => {
     W = innerWidth; H = innerHeight; wide = W / H > 0.95; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); camera.aspect = W / H; (smoke.points.material as THREE.ShaderMaterial).uniforms.px.value = H * ratio * 0.9;
     stops = sections.map((el, i) => { const top = el.getBoundingClientRect().top + scrollY; return { s: PLACES[i], from: i ? top : 0, to: top + el.offsetHeight - H * (calm || i === sections.length - 1 ? 1 : 1.6) /* the words stay pinned 60vh longer than this, to fade where they are */, gate: el.classList.contains('opens') }; });
-    room.measure(); topOf = -1; tops = sections.map((el) => { const w = el.querySelector('.words'); return w ? w.getBoundingClientRect().top - w.parentElement!.getBoundingClientRect().top : H; });
+    room.measure(); tops = sections.map((el) => { const w = el.querySelector('.words'); return w ? w.getBoundingClientRect().top - w.parentElement!.getBoundingClientRect().top : H; });
     const bw = boardH * (room.el.offsetWidth / room.el.offsetHeight), y = BOARD.y; world.board.scale.set(bw, boardH, 1); world.board.position.set(0, y, 0);
     frameBits.splice(0).forEach((m) => { m.geometry.dispose(); m.removeFromParent(); });
     const bar = (w: number, h: number, d: number, x: number, yy: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat); m.position.set(x, yy, z); m.castShadow = m.receiveShadow = true; world.frame.add(m); frameBits.push(m); };
@@ -140,11 +140,15 @@ async function run() {
 
   // --- the little map
   const dot = $<SVGCircleElement>('.map .dot'), done = [...document.querySelectorAll<SVGPathElement>('.map .done')], bounds = [0, GATES[1], GATES[2], LENGTH], cards = [...document.querySelectorAll<HTMLElement>('.card')];
+  const bars = [...document.querySelectorAll<HTMLElement>('.bars b')], speedo = $<HTMLElement>('.dash b');
   const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.nav a[data-sector]')];
   let shownStop = -1, shownCard = -1, shownSector = '-';
   const chart = (s: number) => {
     const p = line(s); dot.setAttribute('cx', p.x.toFixed(1)); dot.setAttribute('cy', p.z.toFixed(1));
     done.forEach((d, i) => { d.style.strokeDashoffset = String(1 - clamp((s - bounds[i]) / (bounds[i + 1] - bounds[i]), 0, 1)); });
+    bars.forEach((b, i) => { b.style.transform = `scaleX(${clamp((s - PLACES[i]) / (PLACES[i + 1] - PLACES[i]), 0, 1).toFixed(3)})`; }); // one bar for each stop
+    // the car covers the lap faster than a real one would, so its top speed reads as 336 km/h
+    const v = String(Math.round(Math.abs(me.v) * 2.4)); if (v !== speedo.textContent) speedo.textContent = v;
   };
 
   let now = shoot(place_, wide);
@@ -163,7 +167,7 @@ async function run() {
     if (me.v > 6 && me.s > LENGTH - 75 && me.s < LENGTH - 1) shared.cheer.value = Math.min(1, shared.cheer.value + dt * 3); // the stands rise as the lap is finished
     const braking = !flight && me.v > 22 && k > 0.02 && k < 0.6 && me.pitch < -0.004;
     if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < (burn > 0 ? 4 : 2); j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back), burn > 0 ? 9 : 0, p.dx, p.dz); } }
-    smoke.update(dt); sound.update(burn > 0, shared.cheer.value);
+    smoke.update(dt); sound.update(burn > 0);
 
     shared.rush.value = clamp((Math.abs(me.v) - 12) / 60, 0, 1);
     now = shoot(place_, wide, clamp(Math.abs(me.v) / 90, 0, 1));
@@ -184,7 +188,7 @@ async function run() {
     spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(tmp.copy(sunDir).lerp(overhead, shared.night.value).normalize(), 30);
     still = Math.abs(me.v) < 0.02 && burn <= 0 && !flight ? still + 1 : 0; spot.shadow.autoUpdate = still < 40 || (shared.night.value > 0 && shared.night.value < 1); // a parked car's shadow doesn't change
 
-    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.style.setProperty('--k', (place_.stop === PALLOW ? 0 : wide ? words : settle(words)).toFixed(3)); if (place_.stop !== topOf) root.style.setProperty('--top', `${tops[topOf = place_.stop]}px`); root.classList.toggle('on-paper', flat > 0.92);
+    room.align(camera, world.board, clamp((flat - 0.72) / 0.12, 0, 1)); room.step(dt); chart(me.s); const words = k * clamp((fly - 0.7) / 0.3, 0, 1); root.classList.toggle('on-paper', flat > 0.92);
     const current = words > (place_.out ? 0.985 : 0.55) ? place_.stop : -1;
     if (current !== shownStop) { shownStop = current; sections.forEach((el, i) => el.classList.toggle('here', i === current)); if (current >= 0) history.replaceState(null, '', current ? `#${sections[current].id}` : location.pathname); if (!calm && current > 0) play(current - 1); if (current === PALLOW) setTimeout(() => room.hop(), 350); }
     // The sector's title, while the car goes under its bridge. Backing up brings back the sector before.

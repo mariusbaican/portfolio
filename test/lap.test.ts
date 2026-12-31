@@ -111,3 +111,8 @@ test('the car never jumps from one metre to the next', async () => {
   const { line, LENGTH } = await import('../src/lib/track.ts');
   for (let s = 0; s < LENGTH; s++) { const a = line(s - 1e-6), b = line(s + 1e-6), d = Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d < .001, `${d.toFixed(3)} m at ${s}`); }
 });
+
+test('a last stop shorter than the screen still has a place for every scroll position', async () => {
+  const { place } = await import('../src/lib/timeline.ts'), stops = [{ s: 0, from: 0, to: 100 }, { s: 50, from: 300, to: 400 }, { s: 90, from: 700, to: 684 }];
+  for (let y = 0; y < 800; y++) { const p = place(stops, y); assert.ok(p.s >= 0 && p.s <= 90 && p.k >= 0 && p.k <= 1, `${y}: ${JSON.stringify(p)}`); }
+});

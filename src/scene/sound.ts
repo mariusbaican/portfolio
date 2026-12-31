@@ -2,7 +2,7 @@
  *  so it starts then, unless it was switched off. */
 
 export class Sound {
-  private ctx?: AudioContext; private out!: GainNode; private tyre!: GainNode; private crowd!: GainNode; private on: boolean; private button: HTMLButtonElement;
+  private ctx?: AudioContext; private out!: GainNode; private tyre!: GainNode; private on: boolean; private button: HTMLButtonElement;
   constructor(button: HTMLButtonElement, calm: boolean) {
     this.button = button;    let saved: string | null = null; try { saved = localStorage.getItem('sound'); } catch { /* private mode */ } this.on = saved ? saved === 'on' : !calm; this.show();
     button.addEventListener('click', () => { this.on = !this.playing; try { localStorage.setItem('sound', this.on ? 'on' : 'off'); } catch { /* not remembered */ } this.show(); if (this.on) this.wake(); else if (this.ctx) this.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); });
@@ -23,7 +23,6 @@ export class Sound {
     const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const hiss = c.createBufferSource(); hiss.buffer = noise; hiss.loop = true; hiss.start();
     this.tyre = gain(0, this.out); hiss.connect(filter('bandpass', 950, 7, this.tyre)); hiss.connect(filter('bandpass', 2100, 9, gain(0.45, this.tyre)));
-    this.crowd = gain(0, this.out); hiss.connect(filter('bandpass', 750, 0.7, this.crowd)); hiss.connect(filter('bandpass', 1500, 1.4, gain(0.5, this.crowd)));
   }
   private note(f: number, length: number) {
     const c = this.ctx; if (!c || c.state !== 'running') return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.34, t + 0.008); g.gain.setValueAtTime(0.34, t + length); g.gain.linearRampToValueAtTime(0, t + length + 0.05); o.connect(g).connect(this.out); o.start(t); o.stop(t + length + 0.06);
@@ -32,8 +31,8 @@ export class Sound {
   go() { this.note(1040, 0.45); }
 
   /** Nothing here follows the scrolling: people scroll in fits and starts, and a sound tied to that is only noise. */
-  update(burnout: boolean, cheer: number) {
+  update(burnout: boolean) {
     const c = this.ctx; if (!c || c.state !== 'running') return; const t = c.currentTime;
-    this.tyre.gain.setTargetAtTime(burnout ? 0.16 : 0, t, 0.07); this.crowd.gain.setTargetAtTime(cheer * 0.3, t, 0.15);
+    this.tyre.gain.setTargetAtTime(burnout ? 0.16 : 0, t, 0.07);
   }
 }
