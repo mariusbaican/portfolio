@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GATES, LENGTH, height, line, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
+import { Pace } from '../lib/pace';
 import { BOARD, PALLOW, PLACES, lens, lift, room as standBack, settle, shoot } from '../lib/camera';
 import { dome, photographSites, shared, sky, sunlight, nearestFloods } from './look';
 import { buildWorld } from './world';
@@ -19,7 +20,7 @@ async function run() {
   // Some browsers refuse by themselves when asked; the others give it away in the name.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true }), gl = renderer.getContext();
   if (/swiftshader|llvmpipe|softpipe|basic render/i.test(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))) throw new Error('no graphics chip');
-  let ratio = Math.min(devicePixelRatio, 1.75);
+  const pace = new Pace(devicePixelRatio); let ratio = pace.step.ratio;
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // checking makes the browser wait for every shader
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   // The five start lights show how far loading has got. They come on one at a time, then all go out and the lap is yours.
@@ -32,11 +33,12 @@ async function run() {
   // Not started any earlier, from the page's head: on a slow line that holds up this code, and nothing can be built without it.
   const file = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r; };
   const unpacked = async (url: string) => createImageBitmap(await (await file(url)).blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const packed = async (url: string) => new Response((await file(url)).body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   // The textures are handed out empty, so the world can be built while their pictures are still on the way.
   const arriving: Promise<unknown>[] = [], picture = (url: string, ...instead: number[]) => { const t = new THREE.Texture(); t.flipY = false; arriving.push(again(() => unpacked(url)).catch(() => new ImageData(new Uint8ClampedArray(instead), 1, 1)).then((i) => { t.image = i; t.needsUpdate = true; })); return t; }, font = (f: string) => document.fonts.load(f).catch(() => []);
   // What the first view can do without comes after it: until then the ground is smooth and every tree a flat one.
-  const later: (() => Promise<unknown>)[] = [], bump = (url: string) => { const t = new THREE.Texture<ImageData | ImageBitmap>(new ImageData(new Uint8ClampedArray([128, 128, 255, 255]), 1, 1)); t.flipY = false; t.needsUpdate = true; later.push(async () => { const i = await again(() => unpacked(url)).catch(() => null); if (i) { t.dispose(); t.image = i; t.needsUpdate = true; } }); return t; };
-  const treeCol = picture('/models/trees.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), livery = picture('/models/livery.webp', 0, 0, 0, 255), car = again(() => file('/models/car.glb').then((r) => r.arrayBuffer()).then((b) => load.parseAsync(b, ''))); car.catch(() => {}); // awaited below
+  const later: (() => Promise<unknown>)[] = [], better = (t: THREE.Texture, url: string) => later.push(async () => { const i = await again(() => unpacked(url)).catch(() => null); if (i) { t.dispose(); t.image = i; t.needsUpdate = true; } }), bump = (url: string) => { const t = new THREE.Texture<ImageData | ImageBitmap>(new ImageData(new Uint8ClampedArray([128, 128, 255, 255]), 1, 1)); t.flipY = false; t.needsUpdate = true; better(t, url); return t; };
+  const treeCol = picture('/models/trees-s.webp', 0, 0, 0, 0), treeNor = picture('/models/trees-n-s.webp', 128, 128, 255, 255), adverts = picture('/models/adverts.webp', 32, 48, 79, 255), livery = picture('/models/livery.webp', 0, 0, 0, 255), car = again(() => packed('/models/car.bin').then((b) => load.parseAsync(b, ''))); car.catch(() => {}); // awaited below
   const scan = (name: string, grey: number) => { const map = picture(`/surfaces/${name}.webp`, grey, grey, grey, 255), bumps = bump(`/surfaces/${name}-n.webp`); map.colorSpace = THREE.SRGBColorSpace; for (const t of [map, bumps]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; } return { map, bumps }; };
   const surface = { asphalt: scan('asphalt', 33), grass: scan('grass', 96), gravel: scan('gravel', 133) };
   livery.anisotropy = 8; adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
@@ -47,9 +49,9 @@ async function run() {
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
   const world = buildWorld(surface, treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group);
   if (!small) later.push(async () => { // if this fails, the flat trees stay
-    const [f, i] = await Promise.all([again(() => file('/models/near-trees.bin').then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())), again(() => unpacked('/models/foliage.webp'))]);
+    const [f, i] = await Promise.all([again(() => packed('/models/near-trees.bin')), again(() => unpacked('/models/foliage.webp'))]);
     const leaves = new THREE.Texture(i); leaves.flipY = false; leaves.needsUpdate = true; if (await world.plant(f, leaves, (o) => renderer.compileAsync(o, camera, scene))) drawShadows();
-  }); step(3); await new Promise((r) => setTimeout(r));
+  }); if (!small) { better(treeCol, '/models/trees.webp'); better(treeNor, '/models/trees-n.webp'); } step(3); await new Promise((r) => setTimeout(r));
   const model = (await car).scene; world.sites[3]?.guest?.(new Car(model.clone(true), livery, { base: 0xf4d200, flash: 0x0d0e11, dark: 0x0d0e11, helmet: 0xe6e3da, ink: 0x0d0e11, trim: 0x0d0e11 })); const me = new Car(model, livery), smoke = new Smoke(); scene.add(me.root, smoke.points);
   const room = new Room($('#pallow-room'), calm); await room.ready(); world.board.material.map = room.texture; world.board.material.needsUpdate = true; step(4);
 
@@ -70,7 +72,7 @@ async function run() {
     bar(bw + 0.8, boardH + 0.8, 0.7, 0, y, -0.4); for (const x of bw > 14 ? [-bw * 0.36, 0, bw * 0.36] : [-bw * 0.3, bw * 0.3]) { bar(0.6, 6, 0.6, x, 1, -0.6); bar(0.4, y + 2, 0.4, x, y / 2, -4.5); } for (const yy of [y - 5, y + 4]) bar(bw * 0.8, 0.25, 4, 0, yy, -2.5);
   };
   const drawShadows = () => { // everything but the car, once
-    const fixed: THREE.Object3D[] = []; world.group.traverse((o) => { if (o.userData.casts ??= o.castShadow) { o.castShadow = true; fixed.push(o); } }); me.root.visible = false;
+    const fixed: THREE.Object3D[] = []; world.group.traverse((o) => { if (o.userData.casts ??= o.castShadow) { o.castShadow = true; fixed.push(o); } }); me.root.visible = false; world.thin();
     sun.shadow.needsUpdate = true; renderer.render(scene, camera); me.root.visible = true; for (const o of fixed) o.castShadow = false;
   };
   measure(); void document.fonts.ready.then(() => { measure(); }); let lastW = innerWidth; addEventListener('resize', () => { if (innerWidth === lastW && small) return; lastW = innerWidth;
@@ -82,7 +84,7 @@ async function run() {
   addEventListener('pagehide', () => { try { sessionStorage.lap = scrollY > 40 ? where() : ''; } catch { /* private mode */ } });
 
   // --- scrolling
-  let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, slow = 0, late = 0, still = 0; const batch: number[] = [], shown = { side: 0.8, lift: 0 };
+  let y = scrollY, place_ = place(stops, y), pointer = { x: 0, y: 0 }, look = { x: 0, y: 0 }, time = 0, last = 0, burn = 0, still = 0; const shown = { side: 0.8, lift: 0 };
   const jump = () => { y = scrollY; me.s = place(stops, y).s; };
   addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pointer = { x: e.clientX / W - 0.5, y: e.clientY / H - 0.5 }; }, { passive: true });
   // Menu links fly there: up over the circuit, across, and down behind the car, so you see where you went.
@@ -111,7 +113,7 @@ async function run() {
   let starting = false, cues: ReturnType<typeof setTimeout>[] = [];
   const abort = () => { cues.forEach(clearTimeout); starting = false; panel.classList.add('out'); };
   const start = () => {
-    if (starting) return; if (place_.stop || calm) return rev(); starting = true; sound.wake(); lamps.forEach((l) => l.classList.remove('on')); panel.classList.add('again'); panel.classList.remove('out');
+    if (starting || lit < 5) return; if (place_.stop || calm) return rev(); starting = true; sound.wake(); lamps.forEach((l) => l.classList.remove('on')); panel.classList.add('again'); panel.classList.remove('out');
     cues = lamps.map((l, i) => setTimeout(() => { l.classList.add('on'); sound.beep(); }, 350 + i * 420)); cues.push(setTimeout(() => { panel.classList.add('out'); sound.go(); rev(); starting = false; }, 2900));
   };
   document.addEventListener('click', (e) => { if (!room.shown && !(e.target as Element).closest('a,button') && hit(e)) start(); });
@@ -150,12 +152,7 @@ async function run() {
     requestAnimationFrame(frame); if (document.hidden) { last = ms; return; }
     const gap = (ms - last) / 1000, dt = Math.min(gap, 0.05); last = ms; if (dt <= 0) return; if (!calm) time += dt; shared.time.value = time;
     if (innerWidth === W) kept = where();
-    // Drop some sharpness rather than smoothness when a computer can't keep up.
-    // Judged by the middle of a batch of frames, twice in a row, so a few hiccups from other programs don't count against it.
-    batch.push(gap); if (batch.length === 30 || (batch.length > 8 && batch.length * gap > 1)) {
-      slow = batch.sort((a, b) => a - b)[batch.length >> 1]; batch.length = 0; late = slow > 0.022 ? late + 1 : 0;
-      if (late > 1 && (ratio > 0.5 || !world.light)) { late = 0; if (slow > 0.045) { world.lighten(); ratio = Math.min(ratio, ratio > 0.75 ? 0.75 : 0.5); } else if (ratio <= 1 && !world.light) world.lighten(); else ratio = ratio > 1 ? 1 : ratio > 0.75 ? 0.75 : slow > 0.03 ? 0.5 : ratio; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); }
-    }
+    if (pace.frame(gap)) { const { ratio: r, light } = pace.step; world.lighten(light); if (r !== ratio) { ratio = r; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); (smoke.points.material as THREE.ShaderMaterial).uniforms.px.value = H * ratio * 0.9; } }
     if (calm) { const i = stops.findIndex((q, j) => j === stops.length - 1 || scrollY < (q.to + stops[j + 1].from) / 2); if (i !== place_.stop) me.s = stops[i].s; place_ = { s: stops[i].s, stop: i, k: 1, out: false }; }
     else { y += (scrollY - y) * (1 - Math.exp(-dt * 5.5)); place_ = place(stops, y); }
     const { s, k } = place_; let fly = 1; // 1 once landed
@@ -196,14 +193,15 @@ async function run() {
     const sector = sections[place_.stop].dataset.sector ?? ''; if (sector !== shownSector) { shownSector = sector; navLinks.forEach((a) => (a.dataset.sector === sector ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); }
     const m = world.sites[place_.stop - 1]; if (m && !calm) m.tick(dt, time, place_.stop === 5 ? (aimed && !live ? aim : me.root.position) : null);
     speed.subVectors(camera.position, seen).divideScalar(dt); seen.copy(camera.position);
-    if (!room.covers) renderer.render(scene, camera);
+    if (!room.covers) { world.thin(camera); renderer.render(scene, camera); }
   };
   let left = 0; try { if ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type !== 'navigate') left = Number(sessionStorage.lap) || 0; } catch { /* private mode */ }
   if (left) back(left); else if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }
   await Promise.all(arriving); jump(); me.s = place(stops, y).s; photographSites(renderer, world.sites.flatMap((m) => (m ? [m.group] : []))); await renderer.compileAsync(scene, camera); drawShadows(); step(5);
   void later.reduce((before, get) => before.then(get).catch(() => {}), Promise.resolve<unknown>(null)); // one at a time, so no frame has to take in two
-  await full; requestAnimationFrame((t) => { last = t - 16; frame(t); panel.classList.add('out'); sound.go(); root.classList.add('ready'); panel.removeAttribute('role'); panel.setAttribute('aria-hidden', 'true'); });
-  if (import.meta.env.DEV) Object.assign(window, { debug: { sound, world, renderer, me, room, scene, camera, stops, get slow() { return slow; }, get ratio() { return ratio; }, get stop() { return place_; }, get flight() { return flight; } } });
+  requestAnimationFrame((t) => { last = t - 16; frame(t); root.classList.add('ready'); });
+  void full.then(() => { panel.classList.add('out'); sound.go(); panel.removeAttribute('role'); panel.setAttribute('aria-hidden', 'true'); }); // the lights go out over the live picture
+  if (import.meta.env.DEV) Object.assign(window, { debug: { sound, world, renderer, me, room, scene, camera, stops, pace, get ratio() { return ratio; }, get stop() { return place_; }, get flight() { return flight; } } });
 }
 
 root.classList.add('three');

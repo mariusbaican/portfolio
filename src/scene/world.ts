@@ -41,7 +41,7 @@ const rod = (a: number[], b: number[], r = 0.12) => {
 const plain = (g: THREE.BufferGeometry) => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); return n; };
 const solid = (parts: THREE.BufferGeometry[], mat: THREE.Material) => { const m = new THREE.Mesh(mergeGeometries(parts.map(plain)), mat); m.castShadow = m.receiveShadow = true; return m; };
 
-export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; /** Swaps the flat trees nearest the road for solid ones. */ plant: (file: ArrayBuffer, leaves: THREE.Texture, prepare: (o: THREE.Object3D) => Promise<unknown>) => Promise<boolean>; /** For slow graphics chips: flat trees, and the simple crowd at any distance. */ lighten: () => void; readonly light: boolean };
+export type World = { group: THREE.Group; board: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; frame: THREE.Group; sites: (Mini | null)[]; /** Swaps the flat trees nearest the road for solid ones. */ plant: (file: ArrayBuffer, leaves: THREE.Texture, prepare: (o: THREE.Object3D) => Promise<unknown>) => Promise<boolean>; /** Picks the trees to draw solid; without a camera, all of them, for the shadows. */ thin: (camera?: THREE.Camera) => void; /** For slow graphics chips: flat trees, and the simple crowd at any distance. */ lighten: (on: boolean) => void };
 
 /** Scanned surfaces, colour and bumps, from tools/surfaces.mjs. */
 export type Surfaces = Record<'asphalt' | 'grass' | 'gravel', { map: THREE.Texture; bumps: THREE.Texture }>;
@@ -74,7 +74,7 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
 
   // --- the road
   const road = live(new THREE.MeshStandardMaterial({ roughness: 0.92, normalMap: surface.asphalt.bumps, normalScale: new THREE.Vector2(0.28, 0.28), envMapIntensity: 0.7 }), {
-    light: 'reflectedLight.directDiffuse *= mix( vec3( .72, .97, 1.42 ), vec3( 1. ), uNight ); reflectedLight.directSpecular *= mix( vec3( .45, .58, .85 ), vec3( 1. ), uNight );', uniforms: { uGrit: { value: surface.asphalt.map }, uRush: shared.rush }, vertexHead: 'attribute float ideal; varying float vI; varying vec2 vR; varying vec3 vW;', vertex: 'vI = ideal; vR = uv; vW = position; vNormalMapUv = position.xz / 3.1;',
+    light: NEUTRAL, uniforms: { uGrit: { value: surface.asphalt.map }, uRush: shared.rush }, vertexHead: 'attribute float ideal; varying float vI; varying vec2 vR; varying vec3 vW;', vertex: 'vI = ideal; vR = uv; vW = position; vNormalMapUv = position.xz / 3.1;',
     fragmentHead: `#define HALF ${HALF.toFixed(3)}\n#define LAP ${LENGTH.toFixed(1)}\n#define POLE ${LINE[0].toFixed(3)}\n` + 'varying float vI; varying vec2 vR; varying vec3 vW; uniform sampler2D uGrit; uniform float uRush; float wear; float coat; float within( float v, float a, float b, float w ) { return smoothstep( a - w, a + w, v ) * ( 1. - smoothstep( b - w, b + w, v ) ); }',
     colour: `{ vec3 grit = texture2D( uGrit, vW.xz / 3.1 ).ggg / .0123; grit = mix( grit, texture2D( uGrit, vec2( vR.x * HALF * 2. / 3.1, vR.y * 6. / 40. ) ).ggg / .0123, .85 * uRush ); /* at speed the stones become streaks */ vec3 broad = texture2D( uGrit, mat2( .8, .6, -.6, .8 ) * vW.xz / 13. ).ggg / .0123; float g = clamp( grit.g * .6, 0., 1.2 ), x = vR.x * 2. - 1., along = vR.y * 6.; float line = vI;
       wear = exp( -pow( ( abs( x - line ) - .12 ) * 9., 2. ) ) * .8 + exp( -pow( ( x - line ) * 2.6, 2. ) ) * .5; wear *= .75 + .5 * vn( vec2( x * 9., along / 14. ) );
@@ -229,8 +229,9 @@ export function buildWorld(surface: Surfaces, treeCol: THREE.Texture, treeNor: T
   group.add(furniture({ clear, straight, loose, wallAt, adverts }));
   zoneTex.value = zones([...SITES.map((q) => ({ x: q.x, z: q.z, r: 19 })), ...Array.from({ length: 34 }, (_, k) => ({ x: line.x - 76 + k * 5.4, z: line.z - 21, r: 9 }))], bed, wallAt);
   shadeTex.needsUpdate = true;
-  const closest = small ? [] : spots.map((s) => ({ s, d: off(s) })).filter((q) => q.d < 70).sort((a, b) => a.d - b.d).slice(0, 220).map((q) => q.s), close = new Set(closest), cards = forest([...spots.filter((s) => !close.has(s)), ...closest], treeCol, treeNor, sun, fog); let trunks: THREE.Group | null = null; group.add(cards);
-  const plant: World['plant'] = async (file, leaves, prepare) => { const o = grove(closest, file, leaves); await prepare(o); if (light) return false; trunks = o; group.add(o); cards.geometry.instanceCount = spots.length - closest.length; return true; }; let light = false;
-  return { group, board, frame, sites, get light() { return light; }, plant, lighten: () => { light = true; if (trunks) { trunks.visible = false; cards.geometry.instanceCount = spots.length; } for (const c of crowds) c.levels[1].distance = 0; } };
+  const closest = small ? [] : spots.map((s) => ({ s, d: off(s) })).filter((q) => q.d < 70).sort((a, b) => a.d - b.d).slice(0, 220).map((q) => q.s), close = new Set(closest), cards = forest([...spots.filter((s) => !close.has(s)), ...closest], spots.length - closest.length, treeCol, treeNor, sun, fog); let trunks: ReturnType<typeof grove> | null = null, light = false; group.add(cards.mesh);
+  const swap = () => { const on = !!trunks && !light; if (trunks) trunks.group.visible = on; cards.solid.value = on ? 1 : 0; };
+  return { group, board, frame, sites, thin: (camera) => { if (trunks && !light) trunks.thin(camera); },
+    plant: async (file, leaves, prepare) => { const o = grove(closest, file, leaves); await prepare(o.group); trunks = o; group.add(o.group); swap(); return !light; },
+    lighten: (on) => { light = on; swap(); for (const c of crowds) c.levels[1].distance = on ? 0 : 110; } };
 }
-

@@ -50,7 +50,7 @@ if ( uNight > .01 ) { float fd = FLOOD_AO; // after dark the car's own shadow ma
   reflectedLight.directDiffuse += fd * diffuseColor.rgb * fe * vec3( 1., .93, .80 ) * .8 * uNight; reflectedLight.directSpecular += fd * fd * fs * vec3( 1., .95, .86 ) * pow( 1. - roughnessFactor, 2. ) * .6 * uNight; }`;
 
 /** For `light`: takes the evening's orange out of the sun, so grey things look grey. */
-export const NEUTRAL = 'reflectedLight.directDiffuse *= mix( vec3( .90, 1.12, 1.5 ), vec3( 1. ), uNight );';
+export const NEUTRAL = 'reflectedLight.directDiffuse *= mix( vec3( .74, .97, 1.32 ), vec3( 1. ), uNight ); reflectedLight.directSpecular *= mix( vec3( .45, .58, .82 ), vec3( 1. ), uNight );';
 const DENT = 'vec3 dent( vec3 n, vec3 p, float h ) { vec3 a = dFdx( p ), b = dFdy( p ), u = cross( b, n ), v = cross( n, a ); float d = dot( a, u ); return normalize( abs( d ) * n - sign( d ) * ( dFdx( h ) * u + dFdy( h ) * v ) ); }\n'; // bends n as if the surface at p were h metres higher
 
 type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colour?: string; rough?: string; bumps?: string; light?: string; uniforms?: Record<string, THREE.IUniform> };

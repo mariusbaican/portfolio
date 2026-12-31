@@ -1,4 +1,4 @@
-"""Models for the circuit: `pnpm models` writes public/models/car.glb.
+"""Models for the circuit: `pnpm models` writes public/models/car.glb, which tools/pack.mjs turns into car.bin.
 Blender axes: x forward, y left, z up, metres. An original single-seater, not a copy of a real one."""
 import bpy, math, os
 from mathutils import Vector

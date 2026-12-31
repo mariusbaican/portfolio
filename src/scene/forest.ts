@@ -5,7 +5,10 @@ import { CLOUD, live, shared, COVER } from './look';
 
 export type Spot = { x: number; y: number; z: number; r: number; kind: number }; // kind: 0 oak, 1 ash, 2 poplar, 3 pine
 
-const CARD = `attribute vec4 spot; attribute vec4 look; // x y z size; kind, turn, tint, sway
+/** Trees nearer than this are solid, if they can be; further off, a photograph. Each fades out only once the other is in. */
+const NEAR = 78, FADE = 'smoothstep( 62., 70., away )';
+
+const CARD = `attribute vec4 spot; attribute vec4 look; // x y z size; kind, turn, tint, and 1 if there is a solid one too
 varying vec2 vUv; varying vec4 vCell; varying float vMix; varying vec2 vTurn; varying float vTint;
 uniform float uTime;
 vec4 card( vec3 toCam ) {
@@ -21,19 +24,20 @@ vec4 card( vec3 toCam ) {
 }`;
 const PICK = `varying vec2 vUv; varying vec4 vCell; varying float vMix; varying vec2 vTurn; varying float vTint; uniform sampler2D uCol, uNor;`;
 
-export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog) {
+/** `solid`: the first tree that also has a solid version. */
+export function forest(spots: Spot[], solid: number, col: THREE.Texture, nor: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog) {
   for (const t of [col, nor]) { t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; }
   const g = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(1, 1); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.instanceCount = spots.length;
   const where = new Float32Array(spots.length * 4), look = new Float32Array(spots.length * 4);
-  spots.forEach((s, i) => { const n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; where.set([s.x, s.y, s.z, s.r], i * 4); look.set([s.kind, n * Math.PI * 2, 0.78 + ((n * 7919) % 1) * 0.44, 0], i * 4); });
+  spots.forEach((s, i) => { const n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; where.set([s.x, s.y, s.z, s.r], i * 4); look.set([s.kind, n * Math.PI * 2, 0.78 + ((n * 7919) % 1) * 0.44, i < solid ? 0 : 1], i * 4); });
   g.setAttribute('spot', new THREE.InstancedBufferAttribute(where, 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4));
-  const uniforms = { uTime: shared.time, uNoise: shared.noise, uNight: shared.night, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: new THREE.Vector2(fog.near, fog.far) } };
+  const uniforms = { uTime: shared.time, uNoise: shared.noise, uNight: shared.night, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: new THREE.Vector2(fog.near, fog.far) }, uSolid: { value: 0 } };
   const mat = new THREE.ShaderMaterial({
     uniforms, ...COVER,
-    vertexShader: `${CARD} varying vec3 vP; void main() { vec4 p = card( normalize( cameraPosition - spot.xyz - vec3( 0., 4.7 * spot.w, 0. ) ) ); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
-    fragmentShader: `${CLOUD.replace('#define CLOUDS', '')} ${PICK} varying vec3 vP; uniform vec3 uSun, uHaze; uniform vec2 uFog; void main() {
+    vertexShader: `${CARD} uniform float uSolid; varying float vShow; varying vec3 vP; void main() { float away = distance( cameraPosition, spot.xyz ); vShow = look.w * uSolid > .5 ? ${FADE} : 1.; if ( vShow <= 0. ) { gl_Position = vec4( 2., 2., 2., 1. ); return; } vec4 p = card( normalize( cameraPosition - spot.xyz - vec3( 0., 4.7 * spot.w, 0. ) ) ); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
+    fragmentShader: `${CLOUD.replace('#define CLOUDS', '')} ${PICK} varying float vShow; varying vec3 vP; uniform vec3 uSun, uHaze; uniform vec2 uFog; void main() {
       vec4 a = texture2D( uCol, vCell.xy + vUv / 8. ), b = texture2D( uCol, vCell.zw + vUv / 8. ); float m = smoothstep( .3, .7, vMix ), cover = mix( a.a, b.a, m );
-      float alpha = clamp( ( cover - .42 ) / max( fwidth( cover ), .06 ) + .5, 0., 1. ); if ( alpha < .04 ) discard;
+      float alpha = clamp( ( cover - .42 ) / max( fwidth( cover ), .06 ) + .5, 0., 1. ) * vShow; if ( alpha < .04 ) discard;
       vec3 c = mix( a.rgb * a.a, b.rgb * b.a, m ) / max( cover, .01 ); c *= c;
       vec3 n = mix( texture2D( uNor, vCell.xy + vUv / 8. ).xyz, texture2D( uNor, vCell.zw + vUv / 8. ).xyz, m ) * 2. - 1.; n = normalize( vec3( n.x, n.z, -n.y ) ); n = vec3( vTurn.x * n.x + vTurn.y * n.z, n.y, -vTurn.y * n.x + vTurn.x * n.z );
       vec3 eye = normalize( cameraPosition - vP ); float sunny = cloud( vP.xz ), away = smoothstep( 70., 320., distance( cameraPosition, vP ) ), against = away * smoothstep( -.1, .6, dot( -eye, uSun ) ), through = pow( max( dot( -eye, uSun ), 0. ), 3. );
@@ -45,11 +49,11 @@ export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, su
     }`,
   });
   const mesh: THREE.Mesh<THREE.InstancedBufferGeometry> = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = true;
-  mesh.customDepthMaterial = new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, vertexShader: `uniform vec3 uSun; ${CARD} void main() { gl_Position = projectionMatrix * viewMatrix * card( uSun ); }`, fragmentShader: `${PICK} void main() { if ( texture2D( uCol, vCell.xy + vUv / 8. ).a < .4 ) discard; gl_FragColor = vec4( 1. ); }` });
-  return mesh;
+  mesh.customDepthMaterial = new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, vertexShader: `uniform vec3 uSun; uniform float uSolid; ${CARD} void main() { if ( look.w * uSolid > .5 ) { gl_Position = vec4( 2., 2., 2., 1. ); return; } gl_Position = projectionMatrix * viewMatrix * card( uSun ); }`, fragmentShader: `${PICK} void main() { if ( texture2D( uCol, vCell.xy + vUv / 8. ).a < .4 ) discard; gl_FragColor = vec4( 1. ); }` });
+  return { mesh, solid: uniforms.uSolid };
 }
 
-/** The near trees: real trunks, limbs and leaf cards you can see round and through (tools/foliage.py), in one mesh per kind and part of the lap. */
+/** The near trees: real trunks, limbs and leaf cards you can see round and through (tools/foliage.py), in one mesh per kind. Only those near the camera are drawn. */
 export function grove(spots: Spot[], file: ArrayBuffer, leaves: THREE.Texture) {
   leaves.anisotropy = 4; const group = new THREE.Group(), kinds: THREE.BufferGeometry[] = [];
   for (let o = 0; o < file.byteLength;) {
@@ -59,16 +63,24 @@ export function grove(spots: Spot[], file: ArrayBuffer, leaves: THREE.Texture) {
   }
   // Both colours are stored as square roots; the leaves keep their own direction on both sides, and let the sun through.
   const mat = live(new THREE.MeshStandardMaterial({ map: leaves, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.32, ...COVER }), {
-    vertex: 'transformed.x += ( sin( uTime * 1.2 + instanceMatrix[ 3 ].x * .07 ) * .6 + sin( uTime * 2.9 + instanceMatrix[ 3 ].z * .3 + position.z * 9. ) * .25 ) * position.y * position.y * .026;',
-    fragmentHead: '#undef DOUBLE_SIDED',
+    vertex: 'transformed.x += ( sin( uTime * 1.2 + instanceMatrix[ 3 ].x * .07 ) * .6 + sin( uTime * 2.9 + instanceMatrix[ 3 ].z * .3 + position.z * 9. ) * .25 ) * position.y * position.y * .026; { float away = distance( cameraPosition, instanceMatrix[ 3 ].xyz ); vShow = 1. - smoothstep( 70., 78., away ); }',
+    vertexHead: 'varying float vShow;', fragmentHead: '#undef DOUBLE_SIDED\nvarying float vShow;',
     colour: 'diffuseColor.rgb = sampledDiffuseColor.rgb * sampledDiffuseColor.rgb * 4. * vColor.rgb * vColor.rgb * vec3( .82, 1.1, .8 ) * mix( vec3( 1. ), vec3( .62, .5, .62 ), uNight ); totalEmissiveRadiance += vec3( .004, .006, .011 ) * uNight; { vec2 q = fwidth( vMapUv ) * 1024.; diffuseColor.a *= 1. + .1 * max( log2( max( q.x, q.y ) ), 0. ); } /* or crowns thin out with distance */',
-    light: 'reflectedLight.directSpecular *= .12; reflectedLight.indirectSpecular *= .12; if ( vMapUv.x < .5 || vMapUv.y > .5 ) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[ 0 ].color * RECIPROCAL_PI * .55 * pow( max( dot( - geometryViewDir, directionalLights[ 0 ].direction ), 0. ), 3. );',
+    light: 'diffuseColor.a *= vShow; reflectedLight.directSpecular *= .12; reflectedLight.indirectSpecular *= .12; if ( vMapUv.x < .5 || vMapUv.y > .5 ) reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[ 0 ].color * RECIPROCAL_PI * .55 * pow( max( dot( - geometryViewDir, directionalLights[ 0 ].direction ), 0. ), 3. );',
   });
-  const lots = new Map<number, Spot[]>(); for (const s of spots) { const k = s.kind * 8 + Math.floor((Math.atan2(s.z, s.x) / Math.PI + 1) * 3.999); lots.set(k, [...(lots.get(k) ?? []), s]); }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
-  for (const [k, lot] of lots) {
-    const mesh = new THREE.InstancedMesh(kinds[k >> 3], mat, lot.length); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
-    lot.forEach((s, i) => { const n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, n * Math.PI * 2), new THREE.Vector3().setScalar(s.r * 12))); mesh.setColorAt(i, tint.setScalar(0.9 + ((n * 7919) % 1) * 0.22)); });
-  }
-  return group;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color(), frustum = new THREE.Frustum(), ball = new THREE.Sphere();
+  const lots = kinds.map((g, kind) => {
+    const list = spots.filter((s) => s.kind === kind), mesh = new THREE.InstancedMesh(g, mat, Math.max(1, list.length)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh);
+    const all = list.map((s) => { const n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; return { s, m: new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromAxisAngle(up, n * Math.PI * 2), new THREE.Vector3().setScalar(s.r * 12)), t: 0.9 + ((n * 7919) % 1) * 0.22 }; });
+    mesh.setColorAt(0, tint); return { mesh, all, shown: '' };
+  });
+  const thin = (camera?: THREE.Camera) => {
+    if (camera) frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const lot of lots) {
+      const pick: number[] = []; lot.all.forEach(({ s }, i) => { ball.center.set(s.x, s.y + 5 * s.r, s.z); ball.radius = 8 * s.r; if (!camera || (Math.hypot(camera.position.x - s.x, camera.position.y - s.y, camera.position.z - s.z) < NEAR && frustum.intersectsSphere(ball))) pick.push(i); });
+      const shown = pick.join(); if (shown === lot.shown) continue; lot.shown = shown; lot.mesh.count = pick.length; lot.mesh.visible = pick.length > 0;
+      pick.forEach((i, n) => { lot.mesh.setMatrixAt(n, lot.all[i].m); lot.mesh.setColorAt(n, tint.setScalar(lot.all[i].t)); }); lot.mesh.instanceMatrix.needsUpdate = true; lot.mesh.instanceColor!.needsUpdate = true;
+    }
+  };
+  thin(); return { group, thin };
 }
