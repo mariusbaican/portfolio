@@ -37,8 +37,8 @@ export function forest(spots: Spot[], col: THREE.Texture, nor: THREE.Texture, su
       vec3 c = mix( a.rgb * a.a, b.rgb * b.a, m ) / max( cover, .01 ); c *= c;
       vec3 n = mix( texture2D( uNor, vCell.xy + vUv / 8. ).xyz, texture2D( uNor, vCell.zw + vUv / 8. ).xyz, m ) * 2. - 1.; n = normalize( vec3( n.x, n.z, -n.y ) ); n = vec3( vTurn.x * n.x + vTurn.y * n.z, n.y, -vTurn.y * n.x + vTurn.x * n.z );
       vec3 eye = normalize( cameraPosition - vP ); float sunny = cloud( vP.xz ), away = smoothstep( 70., 320., distance( cameraPosition, vP ) ), against = away * smoothstep( -.1, .6, dot( -eye, uSun ) ), through = pow( max( dot( -eye, uSun ), 0. ), 3. );
-      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( mix( max( dot( n, uSun ) * .8 + .2, 0. ), .1 + .22 * smoothstep( .3, .9, vUv.y ), against ) + through * .55 * ( 1. - .85 * away ) ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .10, .125, .20 ) * ( 1. + n.y * .5 ), uNight );
-      c *= vTint * light * mix( 1., mix( .34, 1.05, smoothstep( .1, .75, vUv.y ) ), away ); /* far woods are dark between the crowns */ float d = distance( cameraPosition, vP ), f = smoothstep( uFog.x, uFog.y, d ); c = mix( c, uHaze, f );
+      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( mix( max( dot( n, uSun ) * .8 + .2, 0. ), .1 + .22 * smoothstep( .3, .9, vUv.y ), against * .68 ) + through * .55 * ( 1. - .85 * away ) ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .10, .125, .20 ) * ( 1. + n.y * .5 ), uNight );
+      c *= vTint * light * mix( 1., mix( .5, 1.05, smoothstep( .1, .7, vUv.y ) ), away ); /* far woods are dark between the crowns */ float d = distance( cameraPosition, vP ), f = smoothstep( uFog.x, uFog.y, d ); c = mix( c, uHaze, f );
       gl_FragColor = vec4( c, alpha );
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

@@ -65,7 +65,7 @@ export function shoot({ s, stop, k, out }: Place, wide: boolean, speed = 0): Sho
 
 /** On tall screens the picture sits between the menu and the words, however many there are, and moves there as they appear. `top`: where the words begin, as a share of the height. */
 export const settle = (k: number) => smooth((k - 0.45) / 0.55);
-export const lift = (stop: number, k: number, top: number, menu: number) => mix(-0.1, stop === PALLOW ? -0.1 : stop === 0 || stop === PLACES.length - 1 ? 0.14 : Math.max(0.05, Math.min(0.27, 0.47 - (menu + top) / 2)), settle(k));
+export const lift = (stop: number, k: number, top: number, menu: number, wide = false) => wide ? (stop === PALLOW ? 0 : -0.11 * Math.sin(k * Math.PI)) /* between stops, more of the view and less of the verge */ : mix(-0.1, stop === PALLOW ? -0.1 : stop === 0 || stop === PLACES.length - 1 ? 0.14 : Math.max(0.05, Math.min(0.27, 0.47 - (menu + top) / 2)), settle(k));
 
 /** Long words leave a low strip for the picture: stand back until the building fits in it. */
 export const room = (stop: number, k: number, top: number, menu: number) => mix(1, stop === PALLOW || stop === 0 || stop === PLACES.length - 1 ? 1 : Math.max(1, Math.min(1.35, 0.3 / (top - menu))), settle(k));

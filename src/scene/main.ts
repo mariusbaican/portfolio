@@ -168,11 +168,12 @@ async function run() {
     if ((burn > 0 || braking) && !calm) for (const w of me.wheels) if (!w.front || braking) { w.hub.getWorldPosition(tmp); tmp.y -= 0.3; for (let j = 0; j < (burn > 0 ? 4 : 2); j++) { const back = Math.random() * me.v * dt, p = line(me.s); smoke.puff(focus.set(tmp.x - p.dx * back, tmp.y, tmp.z - p.dz * back), burn > 0 ? 9 : 0, p.dx, p.dz); } }
     smoke.update(dt); sound.update(burn > 0, shared.cheer.value);
 
+    shared.rush.value = clamp((Math.abs(me.v) - 12) / 60, 0, 1);
     now = shoot(place_, wide, clamp(Math.abs(me.v) / 90, 0, 1));
     look.x += (pointer.x - look.x) * (1 - Math.exp(-dt * 4)); look.y += (pointer.y - look.y) * (1 - Math.exp(-dt * 4));
     const flat = place_.stop === PALLOW ? k * clamp((fly - 0.9) / 0.1, 0, 1) : 0, sway = calm ? 0 : 1 - flat; eye.copy(now.eye).sub(now.look);
     const far = eye.length(); eye.applyAxisAngle(THREE.Object3D.DEFAULT_UP, (-look.x * 0.22 + Math.sin(time * 0.23) * 0.02 * k) * sway); eye.y += (look.y * far * 0.09 + Math.sin(time * 0.31) * far * 0.006) * sway;
-    camera.position.copy(now.look).add(eye); const buzz = (Math.abs(me.v) / 90) * 0.022 * (1 - k); camera.position.y += Math.sin(time * 37) * buzz; camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 1); camera.lookAt(now.look); camera.fov = lens(now, W / H, wide ? 1 : standBack(place_.stop, place_.k, tops[place_.stop] / H, (calm ? 113 : 92) / H)); shown.side = now.side; shown.lift = lift(place_.stop, place_.k, tops[place_.stop] / H, (calm ? 113 : 92) / H);
+    camera.position.copy(now.look).add(eye); const buzz = (Math.abs(me.v) / 90) * 0.022 * (1 - k); camera.position.y += Math.sin(time * 37) * buzz; camera.position.y = Math.max(camera.position.y, height(camera.position.x, camera.position.z) + 1); camera.lookAt(now.look); camera.fov = lens(now, W / H, wide ? 1 : standBack(place_.stop, place_.k, tops[place_.stop] / H, (calm ? 113 : 92) / H)); shown.side = now.side; shown.lift = lift(place_.stop, place_.k, tops[place_.stop] / H, (calm ? 113 : 92) / H, wide);
     if (flight) {
       const e = glide(fly), arc = Math.sin(e * Math.PI); heading.setFromQuaternion(camera.quaternion); const raw = heading.y - flight.yaw - flight.turn, turn = (flight.turn += Math.atan2(Math.sin(raw), Math.cos(raw))); // keeps turning the way it began, even past half a circle
       heading.set(mix(flight.pitch, heading.x, e) - arc * flight.tilt, flight.yaw + turn * e, 0); camera.quaternion.setFromEuler(heading);
@@ -182,7 +183,7 @@ async function run() {
     if (live) { world.sites[EURONEWS]!.lens!(camera.position); camera.lookAt(tmp.copy(me.root.position).setY(me.root.position.y + 0.6)); camera.translateZ(-2.4); camera.rotateY(-look.x * 0.2); camera.rotateX(-look.y * 0.14); camera.fov = wide ? 25 : 34; }
     if (place_.stop <= EVENING) wish = null; { const to = dark() ? 1 : 0, n = shared.night.value; evening(Math.abs(to - n) < 0.004 ? to : n + (to - n) * (1 - Math.exp(-dt * 1.1))); if (n > 0) nearestFloods(tmp.copy(camera.position).lerp(now.look, 0.7)); }
     // Slide the picture aside to leave room for the words: right on wide screens, up on tall ones.
-    camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, wide ? 0 : H * shown.lift, W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
+    camera.setViewOffset(W, H, wide ? -W * 0.2 * shown.side : 0, H * shown.lift, W, H); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); air.position.copy(camera.position);
     spot.target.position.copy(me.root.position); spot.position.copy(me.root.position).addScaledVector(tmp.copy(sunDir).lerp(overhead, shared.night.value).normalize(), 30);
     still = Math.abs(me.v) < 0.02 && burn <= 0 && !flight ? still + 1 : 0; spot.shadow.autoUpdate = still < 40 || (shared.night.value > 0 && shared.night.value < 1); // a parked car's shadow doesn't change
 

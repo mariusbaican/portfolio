@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-/** Values every material shares: the clock, and how windy it is. */
-export const shared = { time: { value: 0 }, cheer: { value: 0 }, noise: { value: null as THREE.Texture | null }, night: { value: 0 }, lamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } };
+/** Values every material shares. `rush`: how fast the car goes, 0 to 1. */
+export const shared = { time: { value: 0 }, cheer: { value: 0 }, noise: { value: null as THREE.Texture | null }, night: { value: 0 }, rush: { value: 0 }, lamps: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) } };
 /** For leaves and mesh with soft edges. The canvas keeps its own opacity, or the page behind shines through as a bright outline round every leaf. */
 export const COVER = { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 /** Where the floodlights hang. After dark, the six nearest what you look at light everything; each fades out before another takes its place. */
@@ -46,8 +46,12 @@ if ( uNight > .01 ) { float fd = FLOOD_AO; // after dark the car's own shadow ma
   if ( receiveShadow ) fd *= mix( 1., getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1., directionalLightShadows[ 1 ].shadowBias, 5., vDirectionalShadowCoord[ 1 ] ), .85 * uNight );
   #endif
   vec3 fp = cameraPosition - vViewPosition * mat3( viewMatrix ), fn = inverseTransformDirection( normal, viewMatrix ), fv = normalize( cameraPosition - fp ), fe = vec3( 0. ); float fs = 0.;
-  for ( int i = 0; i < 6; i ++ ) { vec3 l = uLamps[ i ].xyz - fp; float d = dot( l, l ), w = uLamps[ i ].w * 1500. / ( d + 160. ); l *= inversesqrt( d ); fe += w * max( dot( fn, l ), 0. ); fs += w * pow( max( dot( fn, normalize( l + fv ) ), 0. ), 8. + 500. * pow( 1. - roughnessFactor, 2. ) ); }
+  for ( int i = 0; i < 6; i ++ ) { vec3 l = uLamps[ i ].xyz - fp; float d = dot( l, l ), w = uLamps[ i ].w * 2100. / ( ( d + 160. ) * ( 1. + d * .0007 ) ); l *= inversesqrt( d ); fe += w * max( dot( fn, l ), 0. ); fs += w * pow( max( dot( fn, normalize( l + fv ) ), 0. ), 8. + 500. * pow( 1. - roughnessFactor, 2. ) ); }
   reflectedLight.directDiffuse += fd * diffuseColor.rgb * fe * vec3( 1., .93, .80 ) * .8 * uNight; reflectedLight.directSpecular += fd * fd * fs * vec3( 1., .95, .86 ) * pow( 1. - roughnessFactor, 2. ) * .6 * uNight; }`;
+
+/** For `light`: takes the evening's orange out of the sun, so grey things look grey. */
+export const NEUTRAL = 'reflectedLight.directDiffuse *= mix( vec3( .90, 1.12, 1.5 ), vec3( 1. ), uNight );';
+const DENT = 'vec3 dent( vec3 n, vec3 p, float h ) { vec3 a = dFdx( p ), b = dFdy( p ), u = cross( b, n ), v = cross( n, a ); float d = dot( a, u ); return normalize( abs( d ) * n - sign( d ) * ( dFdx( h ) * u + dFdy( h ) * v ) ); }\n'; // bends n as if the surface at p were h metres higher
 
 type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colour?: string; rough?: string; bumps?: string; light?: string; uniforms?: Record<string, THREE.IUniform> };
 
@@ -55,7 +59,7 @@ type Extra = { vertexHead?: string; vertex?: string; fragmentHead?: string; colo
 export function live<T extends THREE.MeshStandardMaterial>(mat: T, x: Extra = {}): T {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uTime: shared.time, uCheer: shared.cheer, uNoise: shared.noise, uNight: shared.night, uLamps: shared.lamps }, x.uniforms);
-    s.fragmentShader = CLOUD + 'uniform vec4 uLamps[ 6 ];\n' + (x.fragmentHead ?? '') + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${x.rough ?? ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${x.bumps ?? ''}`).replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${x.light ?? ''}\n${FLOODS}`);
+    s.fragmentShader = CLOUD + DENT + 'uniform vec4 uLamps[ 6 ];\n' + (x.fragmentHead ?? '') + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${x.rough ?? ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${x.bumps ?? ''}`).replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${x.light ?? ''}\n${FLOODS}`);
     s.vertexShader = `uniform float uTime; uniform float uCheer;\n${x.vertexHead ?? ''}\n` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${x.vertex ?? ''}`);
   };
   mat.customProgramCacheKey = () => JSON.stringify([x.vertexHead, x.vertex, x.fragmentHead, x.colour, x.rough, x.bumps, x.light]);
