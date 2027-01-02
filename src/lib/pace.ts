@@ -1,6 +1,6 @@
 /** Trades sharpness for smoothness while the site runs, and gives it back. No drawing here, so it can be tested. */
 export type Step = { ratio: number; light: boolean };
-/** From cheapest to best: pixels per point, and whether to do without the solid trees and the detailed crowd. */
+/** From cheapest to best: pixels per point, and whether to do without the solid trees, the blades of grass and the detailed crowd. */
 export const STEPS: Step[] = [{ ratio: 0.5, light: true }, { ratio: 0.75, light: true }, { ratio: 1, light: true }, { ratio: 1, light: false }, { ratio: 1.25, light: false }, { ratio: 1.5, light: false }, { ratio: 1.75, light: false }];
 
 export class Pace {

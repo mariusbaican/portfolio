@@ -2,18 +2,19 @@
 import * as THREE from 'three';
 import { GATES, HALF, LENGTH, STOP_AT, at, curve, height } from '../lib/track';
 import { live, floods, shared } from './look';
+import { CELL, cells, trim } from './ground';
 
 export const AREA = 700;
 export const SECTOR_COLOURS = [0xd21f04, 0x1f5fc4, 0xf2a900], SECTORS = ['Projects', 'Experience', 'Education'];
 /** The boards in public/models/adverts.webp, top to bottom. */
 export const BRANDS = ['Supabase', 'Cloudflare', 'Tailwind CSS', 'Stripe', 'TypeScript', 'Astro', 'React', 'React Native', 'Next.js', 'Expo', 'SQLite', 'MDX', 'Kotlin', 'Java', 'Pallow', 'BrickBot', 'POLITEHNICA', 'BrickDocs'];
-/** Red: how close the road is. Green: where no grass grows. */
-export function zones(bare: { x: number; z: number; r: number }[], gravel: (side: number, i: number) => boolean, wallAt: (side: number, i: number) => number) {
+/** Red: how close the road is. Green: where no grass grows. Blue: dust beside the road. */
+export function zones(bare: { x: number; z: number; r: number }[], gravel: (side: number, i: number) => boolean, wallAt: (side: number, i: number) => number, paved: (side: number, i: number) => boolean) {
   const N = 2048, k = N / AREA, el = document.createElement('canvas'); el.width = el.height = N; const c = el.getContext('2d')!; c.fillStyle = '#000'; c.fillRect(0, 0, N, N); c.globalCompositeOperation = 'lighter'; c.lineJoin = c.lineCap = 'round';
   c.setTransform(k, 0, 0, k, N / 2, N / 2);
   const path = (off = 0, on: (i: number) => boolean = () => true) => { c.beginPath(); let pen = false; for (let i = 0; i <= LENGTH; i += 2) { if (!on(i % LENGTH)) { pen = false; continue; } const p = at(i), x = p.x - p.dz * off, z = p.z + p.dx * off; if (pen) c.lineTo(x, z); else c.moveTo(x, z); pen = true; } c.stroke(); };
   c.strokeStyle = 'rgb(26,0,0)'; for (let w = 26; w <= 62; w += 4) { c.lineWidth = w; path(); }
-  c.strokeStyle = 'rgb(0,255,0)'; c.lineWidth = (HALF + 2.7) * 2; path(); c.lineCap = 'butt'; c.lineWidth = 2.4; for (const side of [-1, 1]) for (let w = HALF + 4.4; w < 26; w += 2) path(side * w, (i) => gravel(side, i) && w < wallAt(side, i) - 1.5);
+  c.strokeStyle = 'rgb(0,255,0)'; c.lineWidth = (HALF + 0.1) * 2; path(); c.lineCap = 'butt'; c.lineWidth = 3; for (const side of [-1, 1]) path(side * (HALF + 1.4), (i) => paved(side, i)); c.strokeStyle = 'rgb(0,0,50)'; for (const w of [0.6, 1, 1.5, 2.1, 2.9]) { c.lineWidth = (HALF + w) * 2; path(); } c.strokeStyle = 'rgb(0,255,0)'; c.lineWidth = 2.4; for (const side of [-1, 1]) for (let w = HALF + 4.4; w < 26; w += 2) path(side * w, (i) => gravel(side, i) && w < wallAt(side, i) - 1.5);
   c.fillStyle = 'rgb(0,255,0)'; for (const b of bare) { c.beginPath(); c.arc(b.x, b.z, b.r, 0, 7); c.fill(); }
   const t = new THREE.CanvasTexture(el); t.flipY = false; t.anisotropy = 4; return t;
 }
@@ -28,7 +29,9 @@ export function furniture({ clear, straight, loose, wallAt, adverts }: Edge) {
   const pt = (i: number, off: number) => { const p = at(i); return { x: p.x - p.dz * off, z: p.z + p.dx * off }; };
   /** A place beside the road; z points at the road. */
   const spot = (i: number, off: (i: number) => number): Place => { const p = pt(i, off(i)), a = pt(i - 2, off(i - 2)), b = pt(i + 2, off(i + 2)); return { ...p, y: height(p.x, p.z), yaw: Math.atan2(-(b.z - a.z), b.x - a.x) + (off(i) < 0 ? 0 : Math.PI) }; };
-  const many = (g: THREE.BufferGeometry, mat: THREE.Material, list: Place[], shadow = true) => { const t = new THREE.InstancedMesh(g, mat, list.length); list.forEach((p, i) => t.setMatrixAt(i, m.compose(v.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), one))); t.castShadow = shadow; t.receiveShadow = true; t.frustumCulled = false; out.add(t); return t; };
+  const many = (g: THREE.BufferGeometry, mat: THREE.Material, list: Place[], shadow = true) => { // one lot for each square of ground, as in cells()
+    const lots = new Map<string, Place[]>(); for (const p of list) { const key = `${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`; lots.set(key, [...(lots.get(key) ?? []), p]); }
+    for (const lot of lots.values()) { const t = new THREE.InstancedMesh(g, mat, lot.length); lot.forEach((p, i) => t.setMatrixAt(i, m.compose(v.set(p.x, p.y, p.z), q.setFromAxisAngle(up, p.yaw), one))); t.castShadow = shadow; t.receiveShadow = true; t.matrixAutoUpdate = false; out.add(t); } };
   const paint = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => { const el = document.createElement('canvas'); el.width = w; el.height = h; const c = el.getContext('2d')!; c.textAlign = 'center'; c.textBaseline = 'middle'; draw(c); const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const steel = live(new THREE.MeshStandardMaterial({ color: 0x5b6067, roughness: 0.42, metalness: 0.7 }));
 
@@ -41,21 +44,21 @@ export function furniture({ clear, straight, loose, wallAt, adverts }: Edge) {
   const sweep = (r: Line, stops: number[], shape: [number, number][], uv: (far: number, k: number) => [number, number], to: { pos: number[]; uv: number[]; idx: number[] }) => {
     stops.forEach((u, n) => { const p = along(r, u), base = to.pos.length / 3; shape.forEach(([out, h], k) => { to.pos.push(p.x + p.nx * out, p.y + h, p.z + p.nz * out); to.uv.push(...uv(p.far, k)); if (n && k) { const a = base + k, b = a - 1, c = a - shape.length, d = c - 1; if (r.side > 0) to.idx.push(a, b, c, b, d, c); else to.idx.push(a, c, b, b, c, d); } }); });
   };
-  const empty = () => ({ pos: [] as number[], uv: [] as number[], idx: [] as number[] }), skin = (d: ReturnType<typeof empty>, mat: THREE.Material, shadow = true) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2)); g.setIndex(d.idx); g.computeVertexNormals(); const k = new THREE.Mesh(g, mat); k.castShadow = shadow; k.receiveShadow = true; k.frustumCulled = false; out.add(k); return k; };
+  const empty = () => ({ pos: [] as number[], uv: [] as number[], idx: [] as number[] }), skin = (d: ReturnType<typeof empty>, mat: THREE.Material, shadow = true) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2)); g.setIndex(d.idx); g.computeVertexNormals(); const k = new THREE.Mesh(g, mat); k.castShadow = shadow; k.receiveShadow = true; out.add(cells(k)); };
   /** The unbroken stretches of the lap where something is true, each as its places a metre or so apart. */
   const stretches = (on: (i: number) => boolean, step = 1) => { const got: number[][] = [], first = Array.from({ length: LENGTH }, (_, i) => i).find((i) => !on(i)); if (first === undefined) return [Array.from({ length: Math.ceil(LENGTH / step) + 1 }, (_, k) => Math.min(LENGTH - 1e-6, k * step))]; for (let k = 1, from = -1; k <= LENGTH; k++) { const i = first + k, yes = on(i % LENGTH); if (yes && from < 0) from = i; if (!yes && from >= 0) { const n = Math.max(1, Math.round((i - 1 - from) / step)); if (i - 1 > from) got.push(Array.from({ length: n + 1 }, (_, q) => from + ((i - 1 - from) * q) / n)); from = -1; } } return got; };
 
   const themes = [['Supabase', 'Cloudflare', 'Stripe', 'Tailwind CSS'], ['Pallow', 'Expo', 'React Native', 'SQLite'], ['BrickDocs', 'Astro', 'MDX', 'TypeScript'], ['Kotlin', 'Java'], ['React', 'Next.js'], ['BrickBot'], ['POLITEHNICA']].map((t) => t.map((n) => BRANDS.indexOf(n)));
   const corner = (i: number) => { let best = 0; STOP_AT.forEach((s, k) => { if (Math.abs(s - i) < Math.abs(STOP_AT[best] - i)) best = k; }); return best; };
-  const beam = empty(), cap = empty(), concrete = empty(), belt = empty(), mesh = empty(), ads = empty(), posts: Place[] = [], poles: Place[] = [], tyres: Place[] = [], metres = (far: number, k: number): [number, number] => [far, k];
-  const armco: [number, number][] = []; for (const y0 of [0.13, 0.46, 0.79]) for (const [o, h] of [[0.02, 0], [0.1, 0.05], [0.1, 0.1], [0.03, 0.155], [0.1, 0.21], [0.1, 0.26], [0.02, 0.31]]) armco.push([o, y0 + h]);
+  const beam = empty(), cap = empty(), concrete = empty(), belt = empty(), mesh = empty(), ads = empty(), posts: Place[] = [], poles: Place[] = [], tyres: Place[] = [], behind: Place[] = [], metres = (far: number, k: number): [number, number] => [far, k];
+  const armco: [number, number][] = []; for (const y0 of [0.13, 0.46, 0.79]) for (const [o, h] of [[0.02, 0], [0.1, 0.07], [0.03, 0.155], [0.1, 0.24], [0.02, 0.31]]) armco.push([o, y0 + h]);
   for (const r of rails) {
     const k = r.side, soft = (i: number) => !straight(i) && loose(k, i) > 0.72, metal = (i: number) => !straight(i), caged = (i: number) => (k < 0 && straight(i)) || (!straight(i) && loose(k, i) > 0.3), hung = (i: number) => !soft(i) && (straight(i) || Math.abs(i - STOP_AT[corner(i)]) < 96), at_ = (u: number, o = 0): Place => { const p = along(r, u); return { x: p.x + p.nx * o, y: p.y, z: p.z + p.nz * o, yaw: p.yaw }; };
     for (const run of stretches(metal, 2)) { sweep(r, run, armco, metres, beam); for (const u of run) posts.push(at_(u, -0.06)); }
     for (const run of stretches(straight, 2)) sweep(r, run, [[0.16, 0], [0.12, 1.08], [-0.12, 1.08], [-0.16, 0]], (far, q) => [far / 3, q * 0.4], concrete);
     for (const run of stretches(caged, 2)) { sweep(r, run, [[-0.9, 1.0], [-0.9, 3.9], [-0.35, 4.5]], (far, q) => [far * 3, [0, 8.7, 11.1][q]], mesh); run.forEach((u, n) => { if (n % 2 === 0) poles.push(at_(u, -0.95)); }); for (const h of [3.9]) sweep(r, run, [[-0.88, h], [-0.88, h + 0.05], [-0.95, h + 0.05]], metres, cap); }
     for (const run of stretches(soft)) { // tyres stacked against the rail, held by a painted belt
-      let next = along(r, run[0]).far; const end = along(r, run[run.length - 1]).far; for (let u = run[0]; u < run[run.length - 1] && next < end; u += 0.05) { if (((along(r, u).far - next) % r.far[LENGTH] + r.far[LENGTH]) % r.far[LENGTH] > 5) continue; tyres.push(at_(u, 0.5), at_(u, 1.16)); next = along(r, u).far + 0.68; }
+      let next = along(r, run[0]).far; const end = along(r, run[run.length - 1]).far; for (let u = run[0]; u < run[run.length - 1] && next < end; u += 0.05) { if (((along(r, u).far - next) % r.far[LENGTH] + r.far[LENGTH]) % r.far[LENGTH] > 5) continue; behind.push(at_(u, 0.5)); tyres.push(at_(u, 1.16)); next = along(r, u).far + 0.68; }
       sweep(r, run, [[1.5, 0.16], [1.54, 0.2], [1.54, 0.92], [1.5, 0.96]], metres, belt);
     }
     // Boards edge to edge: each stretch is divided into boards of nearly the same length.
@@ -71,7 +74,7 @@ export function furniture({ clear, straight, loose, wallAt, adverts }: Edge) {
   skin(belt, live(new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide }), { vertexHead: 'varying vec2 vB;', vertex: 'vB = uv;', fragmentHead: 'varying vec2 vB;', colour: '{ float w = fwidth( vB.x ) + .001, f = fract( vB.x / 6. ) * 6.; vec3 red = vec3( .50, .022, .010 ), white = vec3( .66, .64, .58 ); diffuseColor.rgb = mix( red, white, smoothstep( 3. - w, 3. + w, f ) * ( 1. - smoothstep( 6. - w, 6., f ) ) ) * ( .7 + .4 * vn( vB * vec2( .8, 2. ) ) ); }' }));
   const post = new THREE.BoxGeometry(0.1, 1.12, 0.14); post.translate(0, 0.5, -0.04); many(post, steel, posts, false);
   const stack = new THREE.CylinderGeometry(0.34, 0.34, 1.1, 10, 1); stack.translate(0, 0.55, 0);
-  many(stack, live(new THREE.MeshStandardMaterial({ color: 0x2a2a2c, roughness: 0.85 }), { vertexHead: 'varying float vH; varying vec2 vC;', vertex: 'vH = position.y; vC = position.xz;', fragmentHead: 'varying float vH; varying vec2 vC;', colour: 'if ( vH > 1.09 ) diffuseColor.rgb *= smoothstep( .14, .2, length( vC ) ) * .8 + .1; else diffuseColor.rgb *= .25 + .75 * smoothstep( .0, .35, abs( fract( vH / .275 ) - .5 ) * -2. + 1. );' }), tyres);
+  const rubber = live(new THREE.MeshStandardMaterial({ color: 0x2a2a2c, roughness: 0.85 }), { vertexHead: 'varying float vH; varying vec2 vC;', vertex: 'vH = position.y; vC = position.xz;', fragmentHead: 'varying float vH; varying vec2 vC;', colour: 'if ( vH > 1.09 ) diffuseColor.rgb *= smoothstep( .14, .2, length( vC ) ) * .8 + .1; else diffuseColor.rgb *= .25 + .75 * smoothstep( .0, .35, abs( fract( vH / .275 ) - .5 ) * -2. + 1. );' }); many(trim(stack, (_, y, z) => y < -0.5 || z < -0.2), rubber, tyres); many(trim(stack, (_, y) => y < 0.5), rubber, behind); // behind the front row only the tops show
   // Debris fence behind the barrier where cars could reach it, and in front of the grandstands.
   const net = paint(64, 64, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 64, 64); c.strokeStyle = '#fff'; c.lineWidth = 3; for (const s of [-64, 0, 64]) { c.beginPath(); c.moveTo(s, 0); c.lineTo(s + 64, 64); c.moveTo(s + 64, 0); c.lineTo(s, 64); c.stroke(); } }); net.wrapS = net.wrapT = THREE.RepeatWrapping;
   skin(mesh, live(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, alphaMap: net, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, metalness: 0.5, roughness: 0.4 })), false); const pole = new THREE.CylinderGeometry(0.05, 0.05, 4, 6); pole.translate(0, 2, 0); many(pole, steel, poles);

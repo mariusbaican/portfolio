@@ -5,10 +5,11 @@ import { GATES, LENGTH, height, line, sectorAt } from '../lib/track';
 import { place, type Stop } from '../lib/timeline';
 import { Pace } from '../lib/pace';
 import { BOARD, PALLOW, PLACES, lens, lift, room as standBack, shoot } from '../lib/camera';
-import { dome, photographSites, shared, sky, sunlight, nearestFloods } from './look';
+import { SUN, dome, photographSites, shared, sky, sunlight, nearestFloods } from './look';
 import { buildWorld } from './world';
 import { Car, Smoke } from './car';
 import { Room } from './pallow';
+import { dress } from './sites';
 import { Sound } from './sound';
 
 const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
@@ -22,7 +23,7 @@ async function run() {
   if (/swiftshader|llvmpipe|softpipe|basic render/i.test(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER))) throw new Error('no graphics chip');
   const pace = new Pace(devicePixelRatio); let ratio = pace.step.ratio;
   renderer.debug.checkShaderErrors = import.meta.env.DEV; // checking makes the browser wait for every shader
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.2; renderer.setClearColor(0, 1); /* leaves keep the canvas' own opacity, and the sky comes after them */
   // The five start lights show how far loading has got. They come on one at a time, then all go out and the lap is yours.
   const sound = new Sound($('.sound'), calm), panel = $<HTMLElement>('.start-lights'), lamps = [...panel.querySelectorAll('i')]; let lit = 0, due = 0, allOn = () => {}; const full = new Promise<void>((r) => { allOn = r; });
   const step = (n: number) => { due = n; }, tock = setInterval(() => { if (lit >= due) return; lamps[lit++].classList.add('on'); panel.setAttribute('aria-valuenow', String(lit)); sound.beep(); if (lit === 5) { clearInterval(tock); setTimeout(allOn, 260); } }, 90);
@@ -43,11 +44,12 @@ async function run() {
   const surface = { asphalt: scan('asphalt', 33), grass: scan('grass', 96), gravel: scan('gravel', 133) };
   livery.anisotropy = 8; adverts.colorSpace = THREE.SRGBColorSpace; adverts.anisotropy = 8; await Promise.all([font('900 40px "Anybody Variable"'), font('800 40px Gabarito')]); step(2); await new Promise((r) => setTimeout(r));
 
-  const scene = new THREE.Scene(), haze = new THREE.Color(0xc9b797), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = new THREE.Vector3(-0.66, 0.34, 0.60).normalize();
-  const air = dome(haze, sunDir); scene.add(air); scene.fog = new THREE.Fog(haze, 150, 1250);
-  scene.environment = sky(renderer, sunDir); scene.environmentIntensity = 0.5;
+  const scene = new THREE.Scene(), haze = new THREE.Color(0xb3bfca), camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1500), sunDir = SUN;
+  const heavens = picture('/surfaces/sky.webp', 90, 105, 125, 255); heavens.minFilter = THREE.LinearFilter; heavens.generateMipmaps = false; heavens.wrapS = THREE.RepeatWrapping; const air = dome(haze, heavens); scene.add(air); scene.fog = new THREE.Fog(haze, 0, 1000);
+  scene.environmentIntensity = 0.95;
   const { sun, spot } = sunlight(sunDir, small); scene.add(sun, sun.target, spot, spot.target);
   const world = buildWorld(surface, treeCol, treeNor, adverts, sunDir, scene.fog as THREE.Fog, small, innerWidth / innerHeight > 0.95); scene.add(world.group);
+  later.push(async () => { const [a, b] = await Promise.all(['cladding', 'cladding-n'].map((n) => again(async () => createImageBitmap(await (await file(`/surfaces/${n}.webp`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })))); dress(a, b); });
   if (!small) later.push(async () => { // if this fails, the flat trees stay
     const [f, i] = await Promise.all([again(() => packed('/models/near-trees.bin')), again(() => unpacked('/models/foliage.webp'))]);
     const leaves = new THREE.Texture(i); leaves.flipY = false; leaves.needsUpdate = true; if (await world.plant(f, leaves, (o) => renderer.compileAsync(o, camera, scene))) drawShadows();
@@ -133,7 +135,7 @@ async function run() {
     const next = world.sites[i]?.play(); if (next) say(i, next);
   };
   const dayHaze = haze.clone(), dayFog = haze.clone(), duskHaze = new THREE.Color(0x3a3444), daySun = sun.color.clone(), moon = new THREE.Color(0x8c9cff); let dusk = -1; const overhead = new THREE.Vector3(-0.22, 1, 0.16).normalize();
-  const evening = (n: number) => { if (n === dusk) return; dusk = shared.night.value = n; haze.copy(dayHaze).lerp(duskHaze, n); scene.fog!.color.copy(dayFog).lerp(duskHaze, n); sun.color.copy(daySun).lerp(moon, n); sun.intensity = mix(7, 0.35, n); scene.environmentIntensity = mix(0.5, 0.17, n); };
+  const evening = (n: number) => { if (n === dusk) return; dusk = shared.night.value = n; haze.copy(dayHaze).lerp(duskHaze, n); scene.fog!.color.copy(dayFog).lerp(duskHaze, n); sun.color.copy(daySun).lerp(moon, n); sun.intensity = mix(6.4, 0.35, n); scene.environmentIntensity = mix(0.95, 0.09, n); };
   document.addEventListener('click', (e) => { const m = !hit(e) && over(e); if (m) play(world.sites.indexOf(m), true); });
   sections.forEach((el, i) => el.querySelector('.play')?.addEventListener('click', () => play(i - 1, true)));
   $('.rev').addEventListener('click', start); if (calm) $('.go').textContent = 'Scroll to explore';
@@ -197,11 +199,11 @@ async function run() {
     const sector = sections[place_.stop].dataset.sector ?? ''; if (sector !== shownSector) { shownSector = sector; navLinks.forEach((a) => (a.dataset.sector === sector ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); }
     const m = world.sites[place_.stop - 1]; if (m && !calm) m.tick(dt, time, place_.stop === 5 ? (aimed && !live ? aim : me.root.position) : null);
     speed.subVectors(camera.position, seen).divideScalar(dt); seen.copy(camera.position);
-    if (!room.covers) { world.thin(camera); renderer.render(scene, camera); }
+    if (!room.covers) { world.thin(camera); world.follow(camera); renderer.render(scene, camera); }
   };
   let left = 0; try { if ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type !== 'navigate') left = Number(sessionStorage.lap) || 0; } catch { /* private mode */ }
   if (left) back(left); else if (location.hash) { const i = sections.findIndex((x) => x.id === location.hash.slice(1)); if (i > 0) scrollTo({ top: stops[i].from + 2, behavior: 'instant' }); }
-  await Promise.all(arriving); jump(); me.s = place(stops, y).s; photographSites(renderer, world.sites.flatMap((m) => (m ? [m.group] : []))); await renderer.compileAsync(scene, camera); drawShadows(); step(5);
+  await Promise.all(arriving); scene.environment = sky(renderer, heavens); world.bake(renderer); jump(); me.s = place(stops, y).s; photographSites(renderer, world.sites.flatMap((m) => (m ? [m.group] : []))); await renderer.compileAsync(scene, camera); drawShadows(); step(5);
   void later.reduce((before, get) => before.then(get).catch(() => {}), Promise.resolve<unknown>(null)); // one at a time, so no frame has to take in two
   requestAnimationFrame((t) => { last = t - 16; frame(t); root.classList.add('ready'); });
   void full.then(() => { panel.classList.add('out'); sound.go(); panel.removeAttribute('role'); panel.setAttribute('aria-hidden', 'true'); }); // the lights go out over the live picture

@@ -1,7 +1,7 @@
 /** The far trees: thousands in one draw call. Each is a flat card showing photographs of a detailed tree (tools/trees.py)
  *  from whichever side the camera is on, relit by the scene's own sun. */
 import * as THREE from 'three';
-import { CLOUD, live, shared, COVER } from './look';
+import { AIR, CLOUD, live, shared, COVER } from './look';
 
 export type Spot = { x: number; y: number; z: number; r: number; kind: number }; // kind: 0 oak, 1 ash, 2 poplar, 3 pine
 
@@ -27,30 +27,33 @@ const PICK = `varying vec2 vUv; varying vec4 vCell; varying float vMix; varying 
 /** `solid`: the first tree that also has a solid version. */
 export function forest(spots: Spot[], solid: number, col: THREE.Texture, nor: THREE.Texture, sun: THREE.Vector3, fog: THREE.Fog) {
   for (const t of [col, nor]) { t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; }
-  const g = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(1, 1); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.instanceCount = spots.length;
-  const where = new Float32Array(spots.length * 4), look = new Float32Array(spots.length * 4);
-  spots.forEach((s, i) => { const n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; where.set([s.x, s.y, s.z, s.r], i * 4); look.set([s.kind, n * Math.PI * 2, 0.78 + ((n * 7919) % 1) * 0.44, i < solid ? 0 : 1], i * 4); });
-  g.setAttribute('spot', new THREE.InstancedBufferAttribute(where, 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4));
-  const uniforms = { uTime: shared.time, uNoise: shared.noise, uNight: shared.night, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: new THREE.Vector2(fog.near, fog.far) }, uSolid: { value: 0 } };
+  const uniforms = { uTime: shared.time, uNoise: shared.noise, uClouds: shared.clouds, uNight: shared.night, uCol: { value: col }, uNor: { value: nor }, uSun: { value: sun }, uHaze: { value: fog.color }, uFog: { value: fog.far }, uSolid: { value: 0 } };
   const mat = new THREE.ShaderMaterial({
     uniforms, ...COVER,
     vertexShader: `${CARD} uniform float uSolid; varying float vShow; varying vec3 vP; void main() { float away = distance( cameraPosition, spot.xyz ); vShow = look.w * uSolid > .5 ? ${FADE} : 1.; if ( vShow <= 0. ) { gl_Position = vec4( 2., 2., 2., 1. ); return; } vec4 p = card( normalize( cameraPosition - spot.xyz - vec3( 0., 4.7 * spot.w, 0. ) ) ); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
-    fragmentShader: `${CLOUD.replace('#define CLOUDS', '')} ${PICK} varying float vShow; varying vec3 vP; uniform vec3 uSun, uHaze; uniform vec2 uFog; void main() {
+    fragmentShader: `${CLOUD.replace('#define CLOUDS', '')} ${PICK} varying float vShow; varying vec3 vP; uniform vec3 uSun, uHaze; uniform float uFog; ${AIR} void main() {
       vec4 a = texture2D( uCol, vCell.xy + vUv / 8. ), b = texture2D( uCol, vCell.zw + vUv / 8. ); float m = smoothstep( .3, .7, vMix ), cover = mix( a.a, b.a, m );
       float alpha = clamp( ( cover - .42 ) / max( fwidth( cover ), .06 ) + .5, 0., 1. ) * vShow; if ( alpha < .04 ) discard;
       vec3 c = mix( a.rgb * a.a, b.rgb * b.a, m ) / max( cover, .01 ); c *= c;
       vec3 n = mix( texture2D( uNor, vCell.xy + vUv / 8. ).xyz, texture2D( uNor, vCell.zw + vUv / 8. ).xyz, m ) * 2. - 1.; n = normalize( vec3( n.x, n.z, -n.y ) ); n = vec3( vTurn.x * n.x + vTurn.y * n.z, n.y, -vTurn.y * n.x + vTurn.x * n.z );
       vec3 eye = normalize( cameraPosition - vP ); float sunny = cloud( vP.xz ), away = smoothstep( 70., 320., distance( cameraPosition, vP ) ), against = away * smoothstep( -.1, .6, dot( -eye, uSun ) ), through = pow( max( dot( -eye, uSun ), 0. ), 3. );
-      vec3 light = vec3( 1., .82, .56 ) * 3.5 * ( mix( max( dot( n, uSun ) * .8 + .2, 0. ), .1 + .22 * smoothstep( .3, .9, vUv.y ), against * .68 ) + through * .55 * ( 1. - .85 * away ) ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .10, .125, .20 ) * ( 1. + n.y * .5 ), uNight );
-      c *= vTint * light * mix( 1., mix( .5, 1.05, smoothstep( .1, .7, vUv.y ) ), away ); /* far woods are dark between the crowns */ float d = distance( cameraPosition, vP ), f = smoothstep( uFog.x, uFog.y, d ); c = mix( c, uHaze, f );
+      vec3 light = vec3( 1., .90, .76 ) * 3. * ( mix( max( dot( n, uSun ) * .8 + .2, 0. ), .1 + .22 * smoothstep( .3, .9, vUv.y ), against * .68 ) + through * .55 * ( 1. - .85 * away ) ) * sunny + mix( vec3( .22, .25, .12 ), vec3( .52, .68, .92 ), n.y * .5 + .5 ) * .95; light = mix( light, vec3( .10, .125, .20 ) * ( 1. + n.y * .5 ), uNight );
+      c *= vTint * light * mix( 1., mix( .5, 1.05, smoothstep( .1, .7, vUv.y ) ), away ); /* far woods are dark between the crowns */ c = air( c, uHaze, uFog, vP - cameraPosition );
       gl_FragColor = vec4( c, alpha );
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
   });
-  const mesh: THREE.Mesh<THREE.InstancedBufferGeometry> = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = true;
-  mesh.customDepthMaterial = new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, vertexShader: `uniform vec3 uSun; uniform float uSolid; ${CARD} void main() { if ( look.w * uSolid > .5 ) { gl_Position = vec4( 2., 2., 2., 1. ); return; } gl_Position = projectionMatrix * viewMatrix * card( uSun ); }`, fragmentShader: `${PICK} void main() { if ( texture2D( uCol, vCell.xy + vUv / 8. ).a < .4 ) discard; gl_FragColor = vec4( 1. ); }` });
-  return { mesh, solid: uniforms.uSolid };
+  const depth = new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, vertexShader: `uniform vec3 uSun; uniform float uSolid; ${CARD} void main() { if ( look.w * uSolid > .5 ) { gl_Position = vec4( 2., 2., 2., 1. ); return; } gl_Position = projectionMatrix * viewMatrix * card( uSun ); }`, fragmentShader: `${PICK} void main() { if ( texture2D( uCol, vCell.xy + vUv / 8. ).a < .4 ) discard; gl_FragColor = vec4( 1. ); }` });
+  // One lot for each square of ground: those out of view are skipped, and the nearest are drawn first, so the chip works out few trees that others hide.
+  const group = new THREE.Group(), quad = new THREE.PlaneGeometry(1, 1), lots = new Map<string, number[]>(); spots.forEach((s, i) => { const key = `${Math.floor(s.x / 90)},${Math.floor(s.z / 90)}`; lots.set(key, [...(lots.get(key) ?? []), i]); });
+  for (const lot of lots.values()) {
+    const g = new THREE.InstancedBufferGeometry(), where = new Float32Array(lot.length * 4), look = new Float32Array(lot.length * 4), box = new THREE.Box3(), v = new THREE.Vector3(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.instanceCount = lot.length;
+    lot.forEach((i, k) => { const s = spots[i], n = Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1; where.set([s.x, s.y, s.z, s.r], k * 4); look.set([s.kind, n * Math.PI * 2, 0.78 + ((n * 7919) % 1) * 0.44, i < solid ? 0 : 1], k * 4); box.expandByPoint(v.set(s.x, s.y, s.z)).expandByPoint(v.set(s.x, s.y + 11 * s.r, s.z)); });
+    g.setAttribute('spot', new THREE.InstancedBufferAttribute(where, 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4)); g.boundingBox = box.expandByScalar(7); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const mesh: THREE.Mesh = new THREE.Mesh(g, mat); mesh.castShadow = true; mesh.customDepthMaterial = depth; mesh.matrixAutoUpdate = false; group.add(mesh);
+  }
+  return { group, solid: uniforms.uSolid };
 }
 
 /** The near trees: real trunks, limbs and leaf cards you can see round and through (tools/foliage.py), in one mesh per kind. Only those near the camera are drawn. */
